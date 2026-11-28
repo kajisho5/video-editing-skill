@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.1 - 2026-11-28
+
+- fix(concat): pass join --duration only with a transition (ffmpeg-skill 4.26.0 refuses it under --transition none) (ADR-043) (#67) (fc88a50)
+- ci: a contract:breaking pull request on 1.x needs the major label (Velisa ADR-031 section 5) (#63) (2acdd7a)
+
 ## v0.9.0 - 2026-11-20
 
 - ripple: cuts from a transcript selection, the transcript and subtitles retimed (ADR-042) (#64) (f68e7b5)
