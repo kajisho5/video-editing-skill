@@ -1406,6 +1406,14 @@
       "id": "video.trim",
       "lifecycle": "EXPERIMENTAL",
       "tool_id": "video-editing/trim"
+    },
+    {
+      "id": "video.propose",
+      "lifecycle": "EXPERIMENTAL",
+      "tool_id": "video-editing/propose",
+      "kind": "proposals",
+      "writes_media": false,
+      "applied": false
     }
   ],
   "dependencies": [

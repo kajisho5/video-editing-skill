@@ -1794,3 +1794,28 @@ it). Only the argv of a CONCAT with no transition changes.
   ffmpeg-skill 0.11.0 and 4.25.0 (same MD5 of every decoded stream), and as 4.26.1 without it.
 - `test_unit`: a plain CONCAT has no `--duration`; a fade CONCAT has `--duration 0.500000`. Without this change, 16
   offline tests fail against the fake engine (plain, stinger, image-insert and whole-frame CONCATs).
+
+
+## ADR-044 — `propose` is published in `provides` as the owner of retake / duplicate candidates
+
+2026-11-28.
+
+### Context
+
+Under the Velisa ownership decisions of 2026-11-12 (O15) the computation of retake / duplicate candidates is this skill's;
+the agent presents them and records the approval. `propose` (ADR-024, ADR-025) is in the contract (the `proposals` block) but
+`provides` was derived from `OPERATIONS` alone, so a registry could not resolve who owns the candidates.
+
+### Decision
+
+- `provides` gains one entry: `{"id": "video.propose", "lifecycle": "EXPERIMENTAL", "tool_id": "video-editing/propose",
+  "kind": "proposals", "writes_media": false, "applied": false}`. The id is unique in `provides`, as is the `tool_id`.
+- The other entries are unchanged (`id`, `lifecycle`, `tool_id`). `propose` is not an operation: no `OPERATIONS` entry, no
+  `tools[]` or `capabilities` entry, no operation type, nothing in the pinned blocks.
+- `applied: false` is what every `propose` response already says (`video-editing/proposals@1`); nothing in `propose` applies a cut.
+- Approval and presentation of the candidates stay with the agent. Only approved proposal ids become `CONDENSE` segments (ADR-024),
+  and only `run` cuts.
+
+### Contract
+
+Additive: one entry in the unpinned `provides` block. `contract_version` unchanged.

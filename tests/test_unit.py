@@ -1261,6 +1261,31 @@ class RetakeProposalTests(unittest.TestCase):
         self.assertEqual(out["error"]["code"], "INVALID_REQUEST")
 
 
+class ProposeProvidesTests(unittest.TestCase):
+    """ECOSYSTEM_ROADMAP step 20 (ADR-044): `provides` names `propose` as the owner of the retake / duplicate candidates."""
+
+    def test_propose_is_provided_once_and_resolves(self):
+        c = contract.skill_contract()
+        entries = [p for p in c["provides"] if p["tool_id"] == "video-editing/propose"]
+        self.assertEqual(len(entries), 1)
+        e = entries[0]
+        self.assertEqual((e["id"], e["writes_media"], e["applied"], e["kind"]), ("video.propose", False, False, "proposals"))
+        self.assertEqual([p["id"] for p in c["provides"]].count("video.propose"), 1)
+        ids = [p["id"] for p in c["provides"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len({p["tool_id"] for p in c["provides"]}), len(c["provides"]))
+        # not an operation: no tool entry, no operation type, and the pinned blocks do not mention it
+        self.assertNotIn("video.propose", {t["capability"] for t in c["tools"]})
+        self.assertNotIn("video.propose", {x["capability"] for x in c["capabilities"]})
+
+    def test_the_operation_entries_are_unchanged(self):
+        c = contract.skill_contract()
+        ops = [p for p in c["provides"] if p["id"] != "video.propose"]
+        self.assertEqual(len(ops), len(contract.OPERATIONS))
+        for p in ops:
+            self.assertEqual(set(p), {"id", "lifecycle", "tool_id"})
+
+
 class SpanCombineTests(unittest.TestCase):
     """ADR-025: and = where every measurement holds, or = wherever any holds, labelled with all that do."""
 
