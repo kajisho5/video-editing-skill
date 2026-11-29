@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.0 - 2026-11-29
+
+- feat(contract): publish propose in provides as video.propose (ADR-044, roadmap step 20) (#68) (299fe9c)
+
 ## v0.9.1 - 2026-11-28
 
 - fix(concat): pass join --duration only with a transition (ffmpeg-skill 4.26.0 refuses it under --transition none) (ADR-043) (#67) (fc88a50)
