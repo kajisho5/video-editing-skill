@@ -165,7 +165,8 @@ video layer are not planned: motion-graphics-skill `video_overlay` owns them (AD
 
 ## `provides` (docs/decisions.md ADR-006)
 
-`provides` lists this Skill's eleven operations by their cross-repository Capability id (`video.trim`, `video.cut`,
+`provides` lists this Skill's operations (and, from ADR-044, `propose`: `video.propose`, `tool_id` `video-editing/propose`,
+`kind: proposals`, `writes_media: false`, `applied: false`) by their cross-repository Capability id (`video.trim`, `video.cut`,
 `video.concat`, `video.speed`, `video.fit`, `video.fill`, `video.resize`, `video.overlay`, `video.rotate`,
 `video.freeze`, `video.reverse` — the same
 `capability` string `operations.OPERATIONS` and `tools[].capability` already carry), each with its `tool_id` and a `lifecycle`.

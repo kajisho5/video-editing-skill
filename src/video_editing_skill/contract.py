@@ -293,12 +293,15 @@ def ffmpeg_skill_version_range() -> str:
     return f">={'.'.join(map(str, MIN_VERSION))}"
 
 
+PROPOSE_CAPABILITY = "video.propose"
+
+
 def capability_provides() -> List[Dict[str, str]]:
     """Cross-repository Capability ids this Skill can be asked to perform (AI Video Production OS
     `CapabilityContract.provides`, kajisho5/AI-video-production-OS docs/SPEC.md section 1).
 
     Derived from OPERATIONS, the same source tool_specs() uses, so it can never drift from what the
-    Skill actually does. Deliberately excludes capability_list()'s two synthetic entries
+    Skill actually does, plus one entry for `propose` (retake / duplicate candidates; proposals, never media). Deliberately excludes capability_list()'s two synthetic entries
     (video.transition, video.reorder): those describe a property of CONCAT/CUT, not something an
     Operation can independently target, and a Capability id here is meant to be one a ProductionPlan
     step can request on its own.
@@ -308,8 +311,13 @@ def capability_provides() -> List[Dict[str, str]]:
     but because the cross-Skill Capability id concept this field publishes is new: no Agent or registry
     is known to consume it yet. See docs/decisions.md ADR-006.
     """
-    return [{"id": spec["capability"], "lifecycle": "EXPERIMENTAL", "tool_id": f"{SKILL_ID}/{t.lower()}"}
-            for t, spec in sorted(OPERATIONS.items())]
+    out = [{"id": spec["capability"], "lifecycle": "EXPERIMENTAL", "tool_id": f"{SKILL_ID}/{t.lower()}"}
+           for t, spec in sorted(OPERATIONS.items())]
+    # The candidate computation (ADR-044): `propose` is not an operation (no OPERATIONS entry, no media), so it is listed here by
+    # hand, marked as producing proposals. Entries above stay as they were; this one carries three more keys.
+    out.append({"id": PROPOSE_CAPABILITY, "lifecycle": "EXPERIMENTAL", "tool_id": f"{SKILL_ID}/propose",
+                "kind": "proposals", "writes_media": False, "applied": False})
+    return out
 
 
 def tool_specs() -> List[Dict[str, Any]]:
