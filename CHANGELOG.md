@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.1 - 2026-11-30
+
+- build(deps): bump release-drafter/release-drafter from 7.10.0 to 7.11.0 (#66) (7bee133)
+- build(deps): bump release-drafter/release-drafter/autolabeler (#65) (1b52b49)
+
 ## v0.10.0 - 2026-11-29
 
 - feat(contract): publish propose in provides as video.propose (ADR-044, roadmap step 20) (#68) (299fe9c)
