@@ -34,7 +34,7 @@ fi
 
 # Newest vX.Y.Z tag reachable in this repo's tag list (semver sort, not commit-date sort: a hotfix
 # tag cut from an older commit must still be treated as "latest" for the equality check above).
-latest_tag="$(git tag --list 'v*' --sort=-v:refname | head -n1 || true)"
+latest_tag="$(git tag --list 'v*' --merged HEAD --sort=-v:refname | head -n1 || true)"
 latest_version="${latest_tag#v}"
 
 if [ -n "$latest_tag" ] && [ "$latest_version" = "$CURRENT_VERSION" ]; then
