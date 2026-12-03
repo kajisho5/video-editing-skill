@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.2 - 2026-12-03
+
+- ci(release): push the release commit and tag atomically; count only tags main contains (#69) (51ce871)
+
 ## v0.10.1 - 2026-11-30
 
 - build(deps): bump release-drafter/release-drafter from 7.10.0 to 7.11.0 (#66) (7bee133)
