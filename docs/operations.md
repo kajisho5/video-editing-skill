@@ -81,7 +81,8 @@ width×height swap a 90/270 turn implies).
 `even(n) = round(n)`, +1 when odd (ffmpeg-skill fit.py). `CONCAT` (join.py): `params.width × params.height`; when
 only one is given the other follows the first input's aspect (rounded); when none is given the first input's frame;
 then floored to even. A source with rotation metadata (a ±90 / 270 display matrix) is measured as displayed; a
-legacy `rotate` tag is ignored by ffmpeg ≥ 5 and therefore by the probe. No operation stretches the picture. The
+legacy `rotate` tag is ignored by ffmpeg ≥ 5 and therefore by the probe. A source with non-square pixels (HDV 1440×1080
+at SAR 4:3) is measured at its display size, 1920×1080, with ffmpeg-skill 3.1.6 or later (ADR-046). No operation stretches the picture. The
 target is reported in `plan.steps[].normalized` and `execution.operations[].normalized` and verified on the output
 exactly. Examples: 1280×720 → `RESIZE 300` = 300×170; 640×360 → `FILL 1:1` = 640×640; 1280×720 → `FIT 9:16` =
 1280×2276; 640×360 → `FIT 21:9` = 840×360; 641×361 → `FIT 1:1` = 642×642; `CONCAT width 300` of a 640×360 first

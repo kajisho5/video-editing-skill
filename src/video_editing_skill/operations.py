@@ -73,6 +73,9 @@ FRAME_SEMANTICS = {
              "target": "width, height = params.width, params.height (even); x, y are offsets in the input frame as displayed, and the rectangle must lie inside it",
              "when": "the caller already knows the exact region to keep (a measured letterbox, a saved crop, a region it chose); FILL when the goal is an aspect ratio"},
     "rules": ["a source whose rotation metadata is ±90 / 270 is measured with width and height swapped (as the engine does)",
+              "a source with non-square pixels (HDV 1440x1080 at SAR 4:3) is measured at its display size, 1920x1080, by every rule here, and params "
+              "in pixels (CROP, PUNCH_IN subject) address that frame; TRIM / CUT / SPEED / ROTATE / FREEZE / REVERSE keep the stored frame and its SAR, "
+              "every other operation delivers square pixels (ffmpeg-skill 3.1.6+; an older engine works on the stored frame)",
               "even(n) = int(round(n)), +1 when odd (ffmpeg-skill fit.py)",
               "CONCAT (ffmpeg-skill join.py): params.width x params.height; only one given -> the other from the first input's aspect (round); none -> the first input's frame; then floored to even",
               "IMAGE_INSERT (ffmpeg-skill insert.py): params.width x params.height; only one given -> the other = even(given x the image aspect); none -> even(image width) x "

@@ -33,6 +33,20 @@ SMART_UNAVAILABLE = ("this ffmpeg-skill checkout's cut.py has no --smart (ffmpeg
 ASPECT_TOLERANCE_PX = 2      # |height - width * ah / aw| for FIT / FILL without an explicit width
 
 
+def _pixel_aspect(v: Dict[str, Any]) -> Fraction:
+    """The stored pixel's width over its height (the probe's sample_aspect_ratio, "4:3"); 1 when it does not say."""
+    try:
+        sar = Fraction(str(v.get("sample_aspect_ratio") or "1").replace(":", "/"))
+    except (ValueError, ZeroDivisionError):
+        return Fraction(1)
+    return sar if sar > 0 else Fraction(1)
+
+
+def _square_frame(w: int, h: int, sar: Fraction) -> tuple:
+    """ffmpeg-skill's display_size(): the frame in square pixels, its height kept, its width to the nearest even number."""
+    return (max(2, int(round(w * sar / 2)) * 2), h) if sar != 1 else (w, h)
+
+
 def _size_of(doc: Optional[Dict[str, Any]]) -> Optional[tuple]:
     v = (doc or {}).get("video") or {}
     w, h = v.get("width"), v.get("height")
@@ -271,7 +285,7 @@ class Executor:
         op = self.project.operations[ref]
         first = self.profile(op.inputs[0])
         prof: Dict[str, Any] = {"audio": first["audio"], "width": first["width"], "height": first["height"], "fps": first["fps"],
-                                "hdr": first["hdr"], "vfr": False, "provenance": "EXPECTED"}
+                                "hdr": first["hdr"], "vfr": False, "provenance": "EXPECTED", "stored": first["stored"], "sar": first["sar"]}
         if op.type == "CONCAT":
             ins = [self.profile(r) for r in op.video_inputs]
             audios = [i["audio"] for i in ins]
@@ -281,6 +295,10 @@ class Executor:
         frame = self.target_frame(ref)
         if frame is not None:
             prof["width"], prof["height"] = frame
+        if op.type == "ROTATE":
+            prof["stored"], prof["sar"] = self._turned(first, op.params.get("degrees"))
+        elif op.type not in ("TRIM", "CUT", "SPEED", "FREEZE", "REVERSE"):   # those only re-encode: the stored frame and its SAR are kept
+            prof["stored"], prof["sar"] = (prof["width"], prof["height"]) if prof["width"] and prof["height"] else None, Fraction(1)
         fps = self.target_fps(ref)
         if fps is not None:
             prof["fps"] = fps
@@ -309,7 +327,8 @@ class Executor:
             return (sw, sh) if sw and sh else None
         if op.type == "ROTATE":
             if p.get("degrees") in (90, 270) and sw and sh:
-                return (sh, sw)
+                stored, sar = self._turned(first, p["degrees"])
+                return _square_frame(stored[0], stored[1], sar)
             return (sw, sh) if sw and sh else None
         if op.type == "CONCAT":   # join.py: both given -> as given; one given -> the other from the first input's aspect (round); none -> the first input; floored to even
             if "width" in p and "height" in p:
@@ -378,14 +397,24 @@ class Executor:
         return not (op.type in ("TRIM", "CUT") and op.params.get("precision") in ("keyframe", "auto"))
 
     @staticmethod
-    def _profile_of_doc(doc: Optional[Dict[str, Any]], provenance: str) -> Dict[str, Any]:
+    def _turned(prof: Dict[str, Any], degrees: Optional[int]) -> tuple:
+        """The stored frame and pixel aspect after a clockwise turn: both are turned over by 90 / 270."""
+        stored, sar = prof["stored"], prof["sar"]
+        if degrees in (90, 270) and stored:
+            return (stored[1], stored[0]), 1 / sar
+        return stored, sar
+
+    def _profile_of_doc(self, doc: Optional[Dict[str, Any]], provenance: str) -> Dict[str, Any]:
         """A probe document as a profile. A source whose rotation metadata is ±90 / 270 is measured with width and height
-        swapped, exactly as ffmpeg-skill's fit.py / join.py do before they compute a target frame."""
-        size = _size_of(doc)
+        swapped, and one with non-square pixels at its display size (from ffmpeg-skill 3.1.6), exactly as ffmpeg-skill's fit.py /
+        join.py do before they compute a target frame. `stored` and `sar` are what the file holds."""
+        stored = _size_of(doc)
         v = (doc or {}).get("video") or {}
-        if size and v.get("rotation") in (90, -90, 270, -270):
-            size = (size[1], size[0])
-        return {"audio": _has_audio(doc), "width": size[0] if size else None, "height": size[1] if size else None, "fps": _fps_of(doc),
+        sar = _pixel_aspect(v) if self.skill.squares_pixels() else Fraction(1)
+        if stored and v.get("rotation") in (90, -90, 270, -270):
+            stored, sar = (stored[1], stored[0]), 1 / sar
+        size = _square_frame(stored[0], stored[1], sar) if stored else None
+        return {"stored": stored, "sar": sar, "audio": _has_audio(doc), "width": size[0] if size else None, "height": size[1] if size else None, "fps": _fps_of(doc),
                 "hdr": _hdr_of(v) if doc else None, "vfr": bool(v.get("variable_frame_rate_suspected")) if doc else None,
                 "provenance": provenance if doc else None}
 
@@ -411,10 +440,11 @@ class Executor:
                                     {"operation": ref, "inputs": hdrs, "reason": "hdr_mismatch"})
             if op.type in ("TRIM", "CUT", "SPEED", "OVERLAY", "ROTATE", "FREEZE", "REVERSE", "PUNCH_IN", "CONDENSE"):   # these keep the input frame; the engine's encoders need even sizes
                 prof = self.profile(video_inputs[0])
-                if prof["width"] and prof["height"] and (prof["width"] % 2 or prof["height"] % 2):
-                    raise EditError("INVALID_INPUT", f"operation {ref!r} ({op.type}): input {video_inputs[0]!r} frame {prof['width']}x{prof['height']} has an odd dimension; "
+                stored = prof["stored"]
+                if stored and (stored[0] % 2 or stored[1] % 2):
+                    raise EditError("INVALID_INPUT", f"operation {ref!r} ({op.type}): input {video_inputs[0]!r} frame {stored[0]}x{stored[1]} has an odd dimension; "
                                     f"{op.type} keeps the input frame and the engine's encoder needs even sizes; run RESIZE, FIT, FILL or CONCAT on it first",
-                                    {"operation": ref, "input": video_inputs[0], "frame": [prof["width"], prof["height"]], "reason": "odd_frame"})
+                                    {"operation": ref, "input": video_inputs[0], "frame": [stored[0], stored[1]], "reason": "odd_frame"})
             for r in video_inputs:
                 prof = self.profile(r)
                 if req["audio"] and prof["audio"] is False:
@@ -1596,6 +1626,8 @@ class Executor:
         p = op.params
         v = doc["video"]
         got = (int(v["width"]), int(v["height"]))
+        if self.skill.squares_pixels():   # compared as displayed, as the targets are: a TRIM keeps the stored frame and its SAR
+            got = _square_frame(got[0], got[1], _pixel_aspect(v))
         first = self.profile(op.inputs[0])
         target = self.target_frame(op.ref)
         if target and target[0] and target[1]:
@@ -1676,6 +1708,8 @@ class Executor:
             if not run.ok:
                 _remove(partial)
                 err = tool_error(run, f"output {ref!r} (ffmpeg-skill/export --max-mb)")
+                if err.code == "CANCELLED":   # an interrupt or a timeout says nothing about the size
+                    raise err
                 raise EditError("OUTPUT_ERROR", f"output {ref!r}: cannot fit {limit} bytes: {err.message}",
                                 {"reason": "size_limit_unreachable", "limit_bytes": limit, "attempts": attempts, "engine": err.details}, retryable=False)
             size = os.path.getsize(partial)

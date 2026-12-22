@@ -1774,6 +1774,9 @@ class MediaMatrixE2ETests(unittest.TestCase):
         cls.media["odd"] = os.path.join(media, "odd.mp4")   # 641x361: only mpeg4 stores an odd frame (libx264 yuv420p refuses it)
         run("-f", "lavfi", "-i", "testsrc2=size=642x362:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "2", "-vf", "scale=641:361",
             "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", cls.media["odd"])
+        cls.media["hdv"] = os.path.join(media, "hdv.mp4")   # 480x360 at SAR 4:3, shown as 640x360 (HDV 1440x1080 in small)
+        run("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "2",
+            "-vf", "scale=480:360,setsar=4/3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", cls.media["hdv"])
         cls.media["broken"] = os.path.join(media, "broken.mp4")
         with open(cls.media["a"], "rb") as src, open(cls.media["broken"], "wb") as dst:
             dst.write(src.read()[: os.path.getsize(cls.media["a"]) * 3 // 5])
@@ -2035,6 +2038,25 @@ class MediaMatrixE2ETests(unittest.TestCase):
             doc = request([self.src("odd", "O"), self.src("a", "A")], [dict(op, id="x")], [{"id": "o", "operation": "x", "path": "out/o.mp4"}])
             out = self.run_cli("run", doc)
             self.facts(out, "o", 2.0 if op["type"] != "CONCAT" else 8.0, frame, audio=True, tol=0.6)
+
+    def test_non_square_pixels_are_measured_as_displayed(self):
+        """ADR-046: with ffmpeg-skill 3.1.6+ the tools that scale, join or draw deliver square pixels at the display size; before, the stored frame."""
+        square = ENGINE_VERSION >= (3, 1, 6)
+        one = {"input": "H"}
+        for op, new, old, secs in (({"type": "CONCAT", "inputs": ["H", "A"], "params": {}}, (640, 360), (480, 360), 8.0),
+                                   (dict(one, type="RESIZE", params={"width": 320}), (320, 180), (320, 240), 2.0),
+                                   (dict(one, type="FIT", params={"aspect": "21:9"}), (640, 274), (480, 206), 2.0),
+                                   (dict(one, type="CONDENSE", params={"segments": [{"label": "x", "start": 0.5, "end": 1}], "rules": {"x": "cut"}, "default": "keep"}), (640, 360), (480, 360), 1.5),
+                                   (dict(one, type="TRIM", params={"start": 0, "end": 1}), (480, 360), (480, 360), 1.0)):
+            with self.subTest(op["type"]):
+                self.setUp()
+                doc = request([self.src("hdv", "H"), self.src("a", "A")], [dict(op, id="x")], [{"id": "o", "operation": "x", "path": "out/o.mp4"}])
+                out = self.run_cli("run", doc)
+                path = out["execution"]["outputs"][0]["path"]
+                self.assertEqual(size(path), new if square else old)
+                self.assertAlmostEqual(duration(path), secs, delta=0.2)
+                sar = next(s for s in probe(path)["streams"] if s["codec_type"] == "video").get("sample_aspect_ratio")
+                self.assertEqual(sar, "4:3" if op["type"] == "TRIM" else "1:1")
 
     def test_rotation_metadata_is_measured_as_displayed(self):
         doc = request([self.src("rot90", "R")], [{"id": "r", "type": "RESIZE", "input": "R", "params": {"width": 180}}], [{"id": "o", "operation": "r", "path": "out/o.mp4"}])

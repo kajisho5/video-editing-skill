@@ -1840,3 +1840,30 @@ The encode is unchanged. This replaces the command line in ADR-028.
 ### Contract
 
 The `engine` text of the `max_size` block no longer names `--allow-long`. No key, operation or type changes.
+
+
+## ADR-046 — A source with non-square pixels is measured at its display size
+
+2026-12-22.
+
+### Context
+
+From 3.1.6 (its #411) ffmpeg-skill makes non-square pixels square before it scales, crops, joins or draws: HDV 1440x1080 at SAR 4:3
+is worked on as 1920x1080. This skill still computed targets from the stored frame. Measured on a 480x360, SAR 4:3 clip with
+ffmpeg-skill main (4.40.43): CONCAT, RESIZE, FIT, FILL and OVERLAY failed with `VALIDATION_ERROR frame_size` (640x360 delivered, 480x360
+expected), and CONDENSE and PUNCH_IN passed but joined at 480x360, so the CONDENSE picture came out smaller, with black bars.
+
+### Decision
+
+- With ffmpeg-skill 3.1.6 or later a profile's `width` / `height` are the display size (ffmpeg-skill's `display_size()`: the height
+  kept, the width to the nearest even number). Targets, CROP and PUNCH_IN coordinates and the join sizes follow from it, and the output is
+  compared at its display size too.
+- TRIM / CUT / SPEED / ROTATE / FREEZE / REVERSE only re-encode: the stored frame and its SAR stay in the file. `odd_frame` looks at
+  the stored frame, which is what the encoder gets.
+- It is behaviour and not a flag, so it is chosen by the release that changed it, like the FIT canvas rule. An older engine is described as it
+  works: on the stored frame.
+- A `max_size` export that is interrupted or times out is `CANCELLED`, no longer `OUTPUT_ERROR`.
+
+### Contract
+
+One more entry in `frame_semantics.rules`. No key, operation or type changes. Results for square-pixel sources do not change.

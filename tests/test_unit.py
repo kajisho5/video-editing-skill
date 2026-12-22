@@ -980,6 +980,17 @@ class FrameSemanticsAndEncodingTests(ExecutorHarness):
         # CROP delivers exactly its rectangle (ADR-016)
         ex = self.executor([{"id": "x", "type": "CROP", "input": "A", "params": {"x": 10, "y": 20, "width": 320, "height": 180}}], probes={"A": self.probe(640, 360), "B": self.probe(), "logo": {"duration": None, "video": {"width": 1, "height": 1}, "audio": None}})
         self.assertEqual(ex.target_frame("x"), (320, 180))
+        # non-square pixels: measured at the display size from ffmpeg-skill 3.1.6, at the stored size before (ADR-046)
+        hdv = self.probe(1440, 1080)
+        hdv["video"]["sample_aspect_ratio"] = "4:3"
+        for version, want in (("3.1.6", {"CONCAT": (1920, 1080), "RESIZE": (640, 360), "FIT": (1920, 824), "OVERLAY": (1920, 1080), "TRIM": (1920, 1080), "ROTATE": (810, 1440)}),
+                              ("3.1.5", {"CONCAT": (1440, 1080), "RESIZE": (640, 480), "FIT": (1440, 618), "OVERLAY": (1440, 1080), "TRIM": (1440, 1080), "ROTATE": (1080, 1440)})):
+            for op in ({"type": "CONCAT", "inputs": ["A", "B"], "params": {}}, {"type": "RESIZE", "input": "A", "params": {"width": 640}}, {"type": "FIT", "input": "A", "params": {"aspect": "21:9"}},
+                       {"type": "OVERLAY", "input": "A", "params": {"image": "logo"}}, {"type": "TRIM", "input": "A", "params": {"start": 0, "end": 1}},
+                       {"type": "ROTATE", "input": "A", "params": {"degrees": 90}}):
+                ex = self.executor([dict(op, id="x")], probes={"A": hdv, "B": self.probe(), "logo": {"duration": None, "video": {"width": 1, "height": 1}, "audio": None}})
+                ex.skill.version = version
+                self.assertEqual(ex.target_frame("x"), want[op["type"]], (version, op["type"]))
         # the semantics block names the five types and no operation stretches
         sem = contract.skill_contract()["frame_semantics"]
         self.assertEqual(set(sem) - {"rules"}, {"RESIZE", "FIT", "FILL", "ROTATE", "CROP"})
@@ -1377,6 +1388,19 @@ class SizeLimitParamTests(unittest.TestCase):
         self.assertLess(Executor.next_size_target(2.0, 2_100_000, 2_000_000), 2.0 * 2_000_000 / 2_100_000)
         up = Executor.next_size_target(2.0, 1_600_000, 2_000_000)
         self.assertAlmostEqual(up, 2.0 * 0.95 * 2_000_000 / 1_600_000)
+
+    def test_a_cancelled_export_is_not_a_size_failure(self):
+        from unittest import mock
+        from video_editing_skill import executor
+        from video_editing_skill.ffmpeg_skill import FfmpegSkill
+        project = parse_request(self.doc({"id": "o", "operation": "t", "path": "out/o.mp4", "max_size": {"mb": 25}}), self.policy, hash_sources=False)
+        ex = executor.Executor(project, FfmpegSkill(self.ws, "4.0.0", ["probe", "cut", "join", "fit", "overlay", "export"]), {"ffmpeg": "6", "ffprobe": "6"})
+        for flags, code in (({"interrupted": True}, "CANCELLED"), ({"timed_out": True}, "CANCELLED"), ({}, "OUTPUT_ERROR")):
+            run = mock.Mock(ok=False, interrupted=False, timed_out=False, document=None, stderr_tail="boom", exit_code=1, tool="export")
+            run.configure_mock(**flags)
+            with mock.patch.object(executor, "run_tool", return_value=run), self.assertRaises(EditError) as cm:
+                ex._deliver_sized("o", os.path.join(self.ws, "in", "a.mp4"), os.path.join(self.ws, "out", "p.mp4"), 25_000_000)
+            self.assertEqual(cm.exception.code, code, flags)
 
 
 class PngAlphaTests(unittest.TestCase):
