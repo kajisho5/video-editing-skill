@@ -6,11 +6,18 @@ name: tests
 # this Skill shows up without waiting for a change here (docs/decisions.md ADR-013).
 on:
   pull_request:
+    paths-ignore: [AGENTS.md, CLAUDE.md, ECOSYSTEM_ROADMAP.md]   # read by no test
   push:
     branches: [main]
+    paths-ignore: [AGENTS.md, CLAUDE.md, ECOSYSTEM_ROADMAP.md]
   schedule:
     - cron: "23 5 * * *"   # daily, 05:23 UTC
   workflow_dispatch:
+
+concurrency:
+  # a new push to a pull request cancels that pull request's run in progress; main, scheduled and manual runs are never cancelled
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || format('{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
