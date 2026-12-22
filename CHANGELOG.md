@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.4 - 2026-12-22
+
+- fix: measure a source with non-square pixels at its display size (#74) (5c39424)
+- docs: keep only standing rules in CLAUDE.md and move its history to docs (#73) (55b362a)
+
 ## v0.10.3 - 2026-12-22
 
 - fix: a size-limited output (max_size) works again with the current ffmpeg-skill (#72) (e0e192d)
