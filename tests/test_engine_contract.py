@@ -8,7 +8,6 @@ CANCELLED        timeout / interrupt
 """
 import json
 import os
-import shutil
 import time
 import unittest
 
@@ -47,10 +46,6 @@ class FakeEngineTests(unittest.TestCase):
         cls.root = tmp_dir("ves-fake-ffmpeg-skill-", cls)
         make_fake_skill(cls.root)
         cls.env = {"VIDEO_EDITING_FFMPEG_SKILL_DIR": cls.root}
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def setUp(self):
         set_mode(self.root, "ok")
@@ -176,22 +171,16 @@ class FakeEngineTests(unittest.TestCase):
 
     def test_unsupported_engine_version(self):
         other = tmp_dir("ves-fake-old-", self)
-        try:
-            make_fake_skill(other, version="0.8.4")
-            rc, out, _ = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(),
-                             env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": other})
-            self.assertEqual(out["error"]["code"], "TOOL_ERROR")
-            self.assertFalse(out["error"]["retryable"])
-            self.assertEqual(rc, EXIT_CODES["TOOL_ERROR"])
-        finally:
-            shutil.rmtree(other, ignore_errors=True)
+        make_fake_skill(other, version="0.8.4")
+        rc, out, _ = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(),
+                         env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": other})
+        self.assertEqual(out["error"]["code"], "TOOL_ERROR")
+        self.assertFalse(out["error"]["retryable"])
+        self.assertEqual(rc, EXIT_CODES["TOOL_ERROR"])
 
     def test_locate_needs_probe_script(self):
         empty = tmp_dir("ves-not-a-skill-", self)
-        try:
-            self.assertIsNone(_candidate(empty))  # a directory without scripts/probe.py is not an engine
-        finally:
-            shutil.rmtree(empty, ignore_errors=True)
+        self.assertIsNone(_candidate(empty))  # a directory without scripts/probe.py is not an engine
         skill = locate(self.root)
         self.assertEqual(skill.missing_tools(), [])
         run = run_tool(skill, "probe", [os.path.join(self.ws, "in", "a.mp4")], timeout=30)
@@ -210,10 +199,6 @@ class FakeEngineHarness(unittest.TestCase):
         cls.root = tmp_dir("ves-fake-ffmpeg-skill-", cls)
         make_fake_skill(cls.root)
         cls.env = {"VIDEO_EDITING_FFMPEG_SKILL_DIR": cls.root}
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def setUp(self):
         set_mode(self.root, "ok")
@@ -607,15 +592,12 @@ class SegmentCacheTests(FakeEngineHarness):
 
     def test_engine_without_join_copy_is_refused_before_execution(self):
         root = tmp_dir("ves-fake-ffmpeg-skill-0x-", self)
-        try:
-            make_fake_skill(root, version="0.11.0", layout="0.x")
-            rc, out, err = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(),
-                               env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
-            self.assertEqual(out["error"]["code"], "TOOL_ERROR", out)
-            self.assertIn("flag:ffmpeg-skill/join --copy", out["error"]["details"]["missing"])
-            self.assertEqual(self.calls(), [])
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
+        make_fake_skill(root, version="0.11.0", layout="0.x")
+        rc, out, err = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(),
+                           env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
+        self.assertEqual(out["error"]["code"], "TOOL_ERROR", out)
+        self.assertIn("flag:ffmpeg-skill/join --copy", out["error"]["details"]["missing"])
+        self.assertEqual(self.calls(), [])
 
 
 class KeyframeAwareCutTests(FakeEngineHarness):
@@ -823,16 +805,13 @@ class StingerTransitionTests(FakeEngineHarness):
     def test_refused_without_look(self):
         """look.py measures the cover (ADR-032): a checkout without it cannot run a stinger CONCAT (TOOL_ERROR before execution)."""
         root = tmp_dir("ves-fake-ffmpeg-skill-nolook-", self)
-        try:
-            make_fake_skill(root, absent=("look",))
-            from video_editing_skill.response import check_response
-            rc, out, err = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(), env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
-            self.assertEqual(check_response(out, "run"), [], out)
-            self.assertEqual(out["error"]["code"], "TOOL_ERROR", out)
-            self.assertIn("tool:ffmpeg-skill/look", out["error"]["details"]["missing"])
-            self.assertEqual(self.calls(), [])
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
+        make_fake_skill(root, absent=("look",))
+        from video_editing_skill.response import check_response
+        rc, out, err = cli(["run", "-", "--json", "--workspace", self.ws], stdin=json.dumps(self.doc()).encode(), env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
+        self.assertEqual(check_response(out, "run"), [], out)
+        self.assertEqual(out["error"]["code"], "TOOL_ERROR", out)
+        self.assertIn("tool:ffmpeg-skill/look", out["error"]["details"]["missing"])
+        self.assertEqual(self.calls(), [])
 
 
 class ConcatWholeFramesTests(FakeEngineHarness):

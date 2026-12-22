@@ -54,7 +54,7 @@ integers; times are exact rationals. See `contract.operations` for the documente
 | `RESIZE` | size | the source aspect; nothing padded, cropped or stretched | `width = params.width`; `height = even(width × sh / sw)` |
 | `FIT` | aspect | every source pixel (scaled to fit inside, padded with `pad_color`) | `width = params.width`, else `sw` if `aspect ≤ source_aspect` else `even(sh × aspect)`; `height = even(width / aspect)` |
 | `FILL` | aspect | the centre by default (scaled to cover, cropped); edges are lost | same rule as FIT |
-| `ROTATE` | orientation only (no scaling, padding or cropping) | every source pixel losslessly | `width, height = sw, sh`; swapped when `params.degrees` is 90 or 270 |
+| `ROTATE` | orientation only (no scaling, padding or cropping) | the whole picture | `width, height = sw, sh`; swapped when `params.degrees` is 90 or 270 |
 | `CROP` | size, by cutting away everything outside one rectangle | the pixels inside it exactly (no scaling, padding or stretching) | `width, height = params.width, params.height`; `x + width <= sw`, `y + height <= sh` (as displayed), else `INVALID_REQUEST crop_outside_frame` before execution |
 
 `FILL.anchor` (docs/decisions.md ADR-009, 0.2.0): `{x, y}` each `0..1` picks which edge the crop keeps instead of
@@ -133,7 +133,7 @@ image must decode to a frame. Per operation:
 | `CONCAT` | ≥ 2 videos, any sizes / rates | `width × height` and `fps` from params or the first input; audio: stereo AAC when any input has audio (silence is inserted for the others), none when no input has audio |
 | `SPEED` | video | frame size as the input; audio as the input (pitch preserved); duration = input / factor |
 | `FIT` | video | aspect as requested (width when given, padded); audio, fps as the input unless `fps` |
-| `FILL` | video | aspect as requested (width when given, centre-cropped); audio, fps as the input unless `fps` |
+| `FILL` | video | aspect as requested (width when given, cropped at `anchor`, centred by default); audio, fps as the input unless `fps` |
 | `RESIZE` | video | `width` as requested, height by the source aspect; audio, fps as the input unless `fps` |
 | `OVERLAY` | video + image (a video in `params.image`: `INVALID_INPUT overlay_video_layer`, use motion-graphics-skill `video_overlay`) | frame size, fps and audio as the input |
 | `ROTATE` | video | frame size as the input, width/height swapped for a 90/270 `degrees`; audio, fps as the input |
@@ -159,7 +159,7 @@ semantics, audio presence, fps, HDR); once an intermediate exists its probe (`OB
 | TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE on an input with an odd width or height | refused: `INVALID_INPUT odd_frame` (RESIZE / FIT / FILL / CONCAT normalize it) |
 | CONCAT of HDR and SDR inputs | refused: `INVALID_INPUT hdr_mismatch` |
 | unsupported extension / container | refused: `UNSUPPORTED_FORMAT` |
-| ranges beyond the input, transition longer than half an input | refused: `INVALID_TIME_RANGE` |
+| ranges beyond the input, transition of half an input or longer | refused: `INVALID_TIME_RANGE` |
 | engine tool / encoder / filter missing | refused: `TOOL_ERROR` (not retryable) |
 | times, target frames, SPEED duration, audio expectation, encoding flags | normalized by the Skill, reported, verified |
 | scaling / padding / cropping maths, CFR conform of VFR sources (warning), silence insertion and stereo layout in CONCAT, HDR → HEVC 10-bit (warning), AAC | delegated to ffmpeg-skill, verified on the output |

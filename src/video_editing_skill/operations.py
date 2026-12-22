@@ -62,10 +62,10 @@ FRAME_SEMANTICS = {
     "FIT": {"changes": "frame aspect ratio", "keeps": "every source pixel (scaled to fit inside, letterboxed / pillarboxed with pad_color)",
             "target": "width = params.width, else source_width when aspect <= source_aspect, else even(source_height * aspect); height = even(width / aspect)",
             "when": "a delivery aspect differs from the source and nothing may be lost"},
-    "FILL": {"changes": "frame aspect ratio", "keeps": "the centre of the picture (scaled to cover, centre-cropped); edges are lost",
+    "FILL": {"changes": "frame aspect ratio", "keeps": "the part of the picture params.anchor names, the centre by default (scaled to cover, then cropped); edges are lost",
              "target": "same rule as FIT", "when": "a delivery aspect differs from the source and a full frame matters more than the edges"},
     "ROTATE": {"changes": "picture orientation only (a clockwise turn and/or a mirror); frame size changes only by the width x height swap a 90 / 270 turn implies -- never by scaling",
-               "keeps": "every source pixel losslessly; no scaling, padding or cropping (like TRIM / CUT / SPEED / OVERLAY, unlike RESIZE / FIT / FILL)",
+               "keeps": "the whole picture; no scaling, padding or cropping (like TRIM / CUT / SPEED / OVERLAY, unlike RESIZE / FIT / FILL)",
                "target": "width, height = source width, height (already measured as displayed); swapped when params.degrees is 90 or 270",
                "when": "a source was recorded or tagged with the wrong orientation, or needs mirroring, and no aspect or size change is wanted"},
     "CROP": {"changes": "frame size, by cutting away everything outside one pixel rectangle",
@@ -82,7 +82,7 @@ FRAME_SEMANTICS = {
               "even(image height); the still is scaled to cover that frame and centre-cropped, never stretched",
               "PUNCH_IN keeps the input frame: the window is floor_even(width / scale) x floor_even(height / scale), centred on the subject box, moved only as far "
               "as needed to stay inside the frame (even offsets), cropped (crop.py) and scaled back to the input frame (fit.py --fit crop: never stretched)",
-              "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE keep the input frame -- losslessly, no filter maths beyond a turn or a mirror for ROTATE, whose target "
+              "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE keep the input frame: no scaling, padding or cropping, only a turn or a mirror for ROTATE, whose target "
               "frame is the source's width x height, swapped for a 90 / 270 degrees turn; an input with an odd width or height is refused before execution (INVALID_INPUT "
               "odd_frame) because the engine's encoders need even sizes",
               "no operation stretches (distorts) the picture; anamorphic output is not provided",
@@ -98,7 +98,7 @@ MEDIA_POLICY = {
         "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE on an input whose frame has an odd width or height: INVALID_INPUT odd_frame (the encoder needs even sizes; "
         "RESIZE / FIT / FILL / CONCAT / IMAGE_INSERT normalize to even)",
         "CONCAT of HDR and SDR inputs: INVALID_INPUT hdr_mismatch (the engine encodes from the first input's colour system)",
-        "unsupported input extension / output container: UNSUPPORTED_FORMAT", "ranges beyond the input duration, transitions longer than half an input: INVALID_TIME_RANGE",
+        "unsupported input extension / output container: UNSUPPORTED_FORMAT", "ranges beyond the input duration, transitions of half an input or longer: INVALID_TIME_RANGE",
         "CROP rectangle outside the input frame as displayed: INVALID_REQUEST crop_outside_frame",
         "engine tool / encoder / filter missing: TOOL_ERROR (not retryable); FREEZE / REVERSE / IMAGE_INSERT / CROP need ffmpeg-skill/freeze / reverse / insert / crop, detected per checkout",
     ],
@@ -116,7 +116,7 @@ MEDIA_POLICY = {
         "video_only": "all operations allowed, OVERLAY included (ffmpeg-skill >=0.10.0 bounds the looped-image overlay with an explicit -t instead of -shortest); the output has no audio stream (validated)",
         "video_and_audio": "all operations; the audio stream is kept (validated)",
         "audio_only": "refused as a source (no_video_stream); audio-only editing is not provided",
-        "image": "OVERLAY.params.image only (png / jpg, alpha respected); an image in a video slot is DEPENDENCY_ERROR kind_mismatch; a video in "
+        "image": "OVERLAY.params.image (png / jpg, alpha respected) and the input of IMAGE_INSERT; an image in a video slot is DEPENDENCY_ERROR kind_mismatch; a video in "
                  "OVERLAY.params.image is INVALID_INPUT overlay_video_layer (motion-graphics-skill video_overlay)",
         "mixed_audio_presence_in_concat": "allowed; the engine inserts silence for the inputs without audio and the output has audio (validated)",
         "different_resolution_in_concat": "allowed; conformed by params.mode to the normalized frame",
@@ -193,7 +193,7 @@ MEDIA: Dict[str, Dict[str, Any]] = {
                                  "rate whose length is not whole frames is cut, rounded down; an xfade transition's duration is rounded to the nearest "
                                  "frame; the timeline places every clip at those lengths)",
                           "audio": "stereo AAC when any input has audio (silence is inserted for inputs without); none when no input has audio"},
-               "refused_before_execution": ["source without a video stream or duration", "an input shorter than twice the transition (both at whole frames)",
+               "refused_before_execution": ["source without a video stream or duration", "an input not longer than twice the transition (both at whole frames)",
                                             "transition stinger: see contract.stinger.refused"]},
     "SPEED": {"inputs": "one video", "requires": {"video": True, "audio": False, "image": False},
               "output": {"frame_size": "as input", "audio": "as input, pitch preserved (atempo)", "fps": "as input", "duration": "input duration / factor"},
@@ -202,7 +202,7 @@ MEDIA: Dict[str, Dict[str, Any]] = {
             "output": {"frame_size": "params.aspect (params.width when given; padded, nothing cropped)", "audio": "as input", "fps": "params.fps or as input"},
             "refused_before_execution": ["source without a video stream or duration"]},
     "FILL": {"inputs": "one video", "requires": {"video": True, "audio": False, "image": False},
-             "output": {"frame_size": "params.aspect (params.width when given; centre-cropped)", "audio": "as input", "fps": "params.fps or as input"},
+             "output": {"frame_size": "params.aspect (params.width when given; cropped at params.anchor, centred by default)", "audio": "as input", "fps": "params.fps or as input"},
              "refused_before_execution": ["source without a video stream or duration"]},
     "RESIZE": {"inputs": "one video", "requires": {"video": True, "audio": False, "image": False},
                "output": {"frame_size": "params.width, height by the input aspect (even)", "audio": "as input", "fps": "params.fps or as input"},
@@ -234,7 +234,8 @@ MEDIA: Dict[str, Dict[str, Any]] = {
                                                   "an ffmpeg-skill checkout without insert.py (TOOL_ERROR)"]},
     "CONDENSE": {"inputs": "one video", "requires": {"video": True, "audio": False, "image": False},
                  "output": {"frame_size": "as input", "audio": "kept (stereo AAC: the pieces are joined by ffmpeg-skill/join); sped-up pieces keep their pitch (atempo)",
-                            "fps": "as input", "duration": "the kept time plus each sped span's length / its factor"},
+                            "fps": "as input", "duration": "output result: the kept time plus each sped span's length / its factor; "
+                                                              "output removed: the cut spans' total length (speed 1)"},
                  "refused_before_execution": ["source without a video stream or duration", "segments that overlap or run past the input duration",
                                               "a label without a rule (INVALID_REQUEST missing_rule)", "an edit that keeps nothing (INVALID_REQUEST nothing_kept)",
                                               "input frame with an odd width or height (odd_frame)"]},

@@ -260,7 +260,7 @@
           "frame_size": "as input",
           "audio": "kept (stereo AAC: the pieces are joined by ffmpeg-skill/join); sped-up pieces keep their pitch (atempo)",
           "fps": "as input",
-          "duration": "the kept time plus each sped span's length / its factor"
+          "duration": "output result: the kept time plus each sped span's length / its factor; output removed: the cut spans' total length (speed 1)"
         }
       },
       "produces_output": true,
@@ -407,7 +407,7 @@
           "image": false
         },
         "output": {
-          "frame_size": "params.aspect (params.width when given; centre-cropped)",
+          "frame_size": "params.aspect (params.width when given; cropped at params.anchor, centred by default)",
           "audio": "as input",
           "fps": "params.fps or as input"
         }
@@ -1437,7 +1437,7 @@
       },
       "refused_before_execution": [
         "source without a video stream or duration",
-        "an input shorter than twice the transition (both at whole frames)",
+        "an input not longer than twice the transition (both at whole frames)",
         "transition stinger: see contract.stinger.refused"
       ]
     },
@@ -1452,7 +1452,7 @@
         "frame_size": "as input",
         "audio": "kept (stereo AAC: the pieces are joined by ffmpeg-skill/join); sped-up pieces keep their pitch (atempo)",
         "fps": "as input",
-        "duration": "the kept time plus each sped span's length / its factor"
+        "duration": "output result: the kept time plus each sped span's length / its factor; output removed: the cut spans' total length (speed 1)"
       },
       "refused_before_execution": [
         "source without a video stream or duration",
@@ -1507,7 +1507,7 @@
         "image": false
       },
       "output": {
-        "frame_size": "params.aspect (params.width when given; centre-cropped)",
+        "frame_size": "params.aspect (params.width when given; cropped at params.anchor, centred by default)",
         "audio": "as input",
         "fps": "params.fps or as input"
       },
@@ -2144,13 +2144,13 @@
     },
     "FILL": {
       "changes": "frame aspect ratio",
-      "keeps": "the centre of the picture (scaled to cover, centre-cropped); edges are lost",
+      "keeps": "the part of the picture params.anchor names, the centre by default (scaled to cover, then cropped); edges are lost",
       "target": "same rule as FIT",
       "when": "a delivery aspect differs from the source and a full frame matters more than the edges"
     },
     "ROTATE": {
       "changes": "picture orientation only (a clockwise turn and/or a mirror); frame size changes only by the width x height swap a 90 / 270 turn implies -- never by scaling",
-      "keeps": "every source pixel losslessly; no scaling, padding or cropping (like TRIM / CUT / SPEED / OVERLAY, unlike RESIZE / FIT / FILL)",
+      "keeps": "the whole picture; no scaling, padding or cropping (like TRIM / CUT / SPEED / OVERLAY, unlike RESIZE / FIT / FILL)",
       "target": "width, height = source width, height (already measured as displayed); swapped when params.degrees is 90 or 270",
       "when": "a source was recorded or tagged with the wrong orientation, or needs mirroring, and no aspect or size change is wanted"
     },
@@ -2167,7 +2167,7 @@
       "CONCAT (ffmpeg-skill join.py): params.width x params.height; only one given -> the other from the first input's aspect (round); none -> the first input's frame; then floored to even",
       "IMAGE_INSERT (ffmpeg-skill insert.py): params.width x params.height; only one given -> the other = even(given x the image aspect); none -> even(image width) x even(image height); the still is scaled to cover that frame and centre-cropped, never stretched",
       "PUNCH_IN keeps the input frame: the window is floor_even(width / scale) x floor_even(height / scale), centred on the subject box, moved only as far as needed to stay inside the frame (even offsets), cropped (crop.py) and scaled back to the input frame (fit.py --fit crop: never stretched)",
-      "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE keep the input frame -- losslessly, no filter maths beyond a turn or a mirror for ROTATE, whose target frame is the source's width x height, swapped for a 90 / 270 degrees turn; an input with an odd width or height is refused before execution (INVALID_INPUT odd_frame) because the engine's encoders need even sizes",
+      "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE keep the input frame: no scaling, padding or cropping, only a turn or a mirror for ROTATE, whose target frame is the source's width x height, swapped for a 90 / 270 degrees turn; an input with an odd width or height is refused before execution (INVALID_INPUT odd_frame) because the engine's encoders need even sizes",
       "no operation stretches (distorts) the picture; anamorphic output is not provided",
       "the normalized target frame is reported in plan.steps[].normalized and execution.operations[].normalized and verified on the output exactly"
     ]
@@ -2180,7 +2180,7 @@
       "TRIM / CUT / SPEED / OVERLAY / ROTATE / FREEZE / REVERSE on an input whose frame has an odd width or height: INVALID_INPUT odd_frame (the encoder needs even sizes; RESIZE / FIT / FILL / CONCAT / IMAGE_INSERT normalize to even)",
       "CONCAT of HDR and SDR inputs: INVALID_INPUT hdr_mismatch (the engine encodes from the first input's colour system)",
       "unsupported input extension / output container: UNSUPPORTED_FORMAT",
-      "ranges beyond the input duration, transitions longer than half an input: INVALID_TIME_RANGE",
+      "ranges beyond the input duration, transitions of half an input or longer: INVALID_TIME_RANGE",
       "CROP rectangle outside the input frame as displayed: INVALID_REQUEST crop_outside_frame",
       "engine tool / encoder / filter missing: TOOL_ERROR (not retryable); FREEZE / REVERSE / IMAGE_INSERT / CROP need ffmpeg-skill/freeze / reverse / insert / crop, detected per checkout"
     ],
@@ -2207,7 +2207,7 @@
       "video_only": "all operations allowed, OVERLAY included (ffmpeg-skill >=0.10.0 bounds the looped-image overlay with an explicit -t instead of -shortest); the output has no audio stream (validated)",
       "video_and_audio": "all operations; the audio stream is kept (validated)",
       "audio_only": "refused as a source (no_video_stream); audio-only editing is not provided",
-      "image": "OVERLAY.params.image only (png / jpg, alpha respected); an image in a video slot is DEPENDENCY_ERROR kind_mismatch; a video in OVERLAY.params.image is INVALID_INPUT overlay_video_layer (motion-graphics-skill video_overlay)",
+      "image": "OVERLAY.params.image (png / jpg, alpha respected) and the input of IMAGE_INSERT; an image in a video slot is DEPENDENCY_ERROR kind_mismatch; a video in OVERLAY.params.image is INVALID_INPUT overlay_video_layer (motion-graphics-skill video_overlay)",
       "mixed_audio_presence_in_concat": "allowed; the engine inserts silence for the inputs without audio and the output has audio (validated)",
       "different_resolution_in_concat": "allowed; conformed by params.mode to the normalized frame",
       "different_frame_rate_in_concat": "allowed; conformed to params.fps or the first input's rate",

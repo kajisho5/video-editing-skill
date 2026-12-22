@@ -929,6 +929,22 @@ class FrameSemanticsAndEncodingTests(ExecutorHarness):
     """RESIZE / FIT / FILL targets are normalized before execution with ffmpeg-skill fit.py's own rule and verified exactly;
     the encoding profile is typed, closed, part of identity, and refused where it could not apply."""
 
+    def test_an_odd_input_at_another_rate_is_conformed_to_an_even_frame(self):
+        """fit.py of ffmpeg-skill 0.11 hands an odd frame to libx264 as it is ("width not divisible by 2"), so the conform names the
+        even frame join.py makes of the input (floored). An even input's conform asks for no frame."""
+        for size, want in (((321, 181), ["--aspect", "320:180", "--fit", "crop", "--width", "320"]),
+                           ((640, 361), ["--aspect", "640:360", "--fit", "crop", "--width", "640"]), ((640, 360), [])):
+            ex = self.executor([{"id": "c", "type": "CONCAT", "inputs": ["A", "B"], "params": {"fps": 24}}],
+                               probes={"A": self.probe(*size), "B": self.probe(), "logo": {"duration": None, "video": {"width": 1, "height": 1}, "audio": None}})
+            calls = []
+
+            def call(tool, flags, inputs, calls=calls):
+                calls.append((tool, flags))
+                return "conformed.mp4"
+            ex._whole_frame_inputs("c", call, [])
+            self.assertEqual([t for t, _ in calls], ["fit", "fit"])
+            self.assertEqual(calls[0][1][calls[0][1].index("trim") + 1:], want)
+
     def test_even_and_targets_follow_fit_py(self):
         self.assertEqual([operations.even(x) for x in (168.75, 140.625, 405, 721.78, 360, 361, 2275.5)], [170, 142, 406, 722, 360, 362, 2276])
         cases = [  # (op params, source frame) -> target, mirrors fit.py: out_w = width or (sw if ratio <= src_ratio else sh * ratio); out_h = even(out_w / ratio)
