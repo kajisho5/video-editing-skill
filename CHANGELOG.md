@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.3 - 2026-12-22
+
+- fix: a size-limited output (max_size) works again with the current ffmpeg-skill (#72) (e0e192d)
+
 ## v0.10.2 - 2026-12-03
 
 - ci(release): push the release commit and tag atomically; count only tags main contains (#69) (51ce871)
