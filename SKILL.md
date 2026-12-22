@@ -24,7 +24,7 @@ Workflow for a caller:
    the failed record with its error, later operations `skipped`, and no output file is left behind.
 
 Overlay boundary (ADR-035): `OVERLAY` is plain still compositing as part of an edit (one png / jpg at a named
-position for a time range, alpha respected). A video layer, picture-in-picture, chroma key, a logo or image treated as a
+position or at `{x, y}` px, for a time range, alpha respected). A video layer, picture-in-picture, chroma key, a logo or image treated as a
 graphic (fade, theme, safe zones) and any moving graphic belong to motion-graphics-skill (`image_overlay`, `logo`,
 `video_overlay`, `rendered_layer`); ffmpeg-skill is the engine under both. A video given as `OVERLAY.params.image` (a video
 source or an operation) is refused before anything runs as `INVALID_INPUT overlay_video_layer`, naming motion-graphics-skill
@@ -61,7 +61,7 @@ partial GOPs at each cut point re-encoded; for long recordings cut between keyfr
 Times are exact: `"1:30"`, `"00:01:30.250"`, `{"frames": 300, "fps": "30000/1001"}` or a number of seconds.
 
 Frames are exact too: `RESIZE` keeps the aspect (`width` → `height = even(width × sh / sw)`), `FIT` pads to an aspect,
-`FILL` crops to it (optionally off-centre via `anchor: {x, y}`, each `0..1`); `ROTATE` keeps every pixel losslessly
+`FILL` crops to it (optionally off-centre via `anchor: {x, y}`, each `0..1`); `ROTATE` keeps the whole picture
 (`degrees: 90 | 180 | 270`, `flip: h | v`), swapping width and height only for a 90/270 turn; the target frame is
 reported before execution (`normalized.target_frame`) and verified after.
 `outputs[].encoding` may set `crf` (14..28) and `preset` (x264 vocabulary); nothing else about encoding is

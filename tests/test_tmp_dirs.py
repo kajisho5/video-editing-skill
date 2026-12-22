@@ -113,6 +113,17 @@ class TmpDirTests(unittest.TestCase):
         self.assertRegex(r.stderr, r"Ran \d{2,} tests")
         self.assertEqual(os.listdir(self.root), [])
 
+    def test_test_files_leave_removal_to_the_helpers(self):
+        # an rmtree of a tmp_dir() directory in a test would remove it under VIDEO_EDITING_KEEP_TEST_TMP=1 as well
+        allowed = {("test_paths.py", "shutil.rmtree(sibling, ignore_errors=True)")}   # a renamed workspace: no longer the helper's path
+        for name in sorted(os.listdir(HERE)):
+            if not name.startswith("test_") or not name.endswith(".py") or name == "test_tmp_dirs.py":
+                continue
+            with open(os.path.join(HERE, name), encoding="utf-8") as fh:
+                for n, line in enumerate(fh, 1):
+                    if "shutil.rmtree" in line and (name, line.strip()) not in allowed:
+                        self.fail(f"{name}:{n}: helpers.tmp_dir(prefix, owner) already removes it")
+
     def test_test_files_make_top_level_temp_dirs_only_through_helpers(self):
         bad = re.compile(r"tempfile\.(mkdtemp|TemporaryDirectory)\((?![^)]*dir=)")
         for name in sorted(os.listdir(HERE)):

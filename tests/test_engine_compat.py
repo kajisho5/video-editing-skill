@@ -12,7 +12,6 @@ spelling fails here exactly as it would against the real release.
 """
 import json
 import os
-import shutil
 import unittest
 
 from fake_engine import make_fake_skill
@@ -34,17 +33,10 @@ class LayoutCase(unittest.TestCase):
         make_fake_skill(cls.root, version=cls.version, layout=cls.layout)
         cls.env = {"VIDEO_EDITING_FFMPEG_SKILL_DIR": cls.root}
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def setUp(self):
         self.ws = make_workspace(self)
         for name in ("a.mp4", "b.mp4", "bt2020.mp4", "logo.png"):
             write_fake_media(os.path.join(self.ws, "in", name))
-
-    def tearDown(self):
-        shutil.rmtree(self.ws, ignore_errors=True)
 
     def run_(self, ops, src="in/a.mp4", options=None, encoding=None):
         out = {"id": "o", "operation": ops[-1]["id"], "path": "out/o.mp4"}
@@ -186,16 +178,13 @@ class Engine2xTests(LayoutCase):
         self.assertEqual({u["type"]: u["engine_tool_status"] for u in rep["unsupported"]}, {"POSITION": None})
         self.assertIn("CROP", rep["supported_operations"])
         root = tmp_dir("ves-fake-ffmpeg-skill-nocrop-", self)
-        try:
-            make_fake_skill(root, version=self.version, layout=self.layout, absent=("crop",))
-            rc, rep, err = cli(["doctor", "--json"], env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
-            self.assertEqual(rc, 0, err)
-            rows = {r["type"]: r for r in rep["operations"]}
-            self.assertEqual((rows["CROP"]["status"], rows["CROP"]["missing"]), ("MISSING", ["tool:ffmpeg-skill/crop"]))
-            self.assertTrue(rep["ok"], rep["problems"])
-            self.assertTrue(all(u["status"] == "NOT_IMPLEMENTED" for u in rep["unsupported"]))
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
+        make_fake_skill(root, version=self.version, layout=self.layout, absent=("crop",))
+        rc, rep, err = cli(["doctor", "--json"], env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
+        self.assertEqual(rc, 0, err)
+        rows = {r["type"]: r for r in rep["operations"]}
+        self.assertEqual((rows["CROP"]["status"], rows["CROP"]["missing"]), ("MISSING", ["tool:ffmpeg-skill/crop"]))
+        self.assertTrue(rep["ok"], rep["problems"])
+        self.assertTrue(all(u["status"] == "NOT_IMPLEMENTED" for u in rep["unsupported"]))
 
 
 class Engine1xTests(Engine2xTests):
@@ -498,17 +487,13 @@ class VersionPolicyTests(unittest.TestCase):
     def test_floor_refusal_names_the_reason(self):
         root = tmp_dir("ves-fake-old-", self)
         ws = make_workspace(self)
-        try:
-            make_fake_skill(root, version="0.9.1", layout="0.10")
-            write_fake_media(os.path.join(ws, "in", "a.mp4"))
-            doc = request([{"id": "A", "path": "in/a.mp4"}], [{"id": "t", "type": "TRIM", "input": "A", "params": {"start": 0, "end": 1}}],
-                          [{"id": "o", "operation": "t", "path": "out/o.mp4"}])
-            rc, out, err = cli(["run", "-", "--json", "--workspace", ws], stdin=json.dumps(doc).encode(), env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
-            self.assertEqual(out["error"]["code"], "TOOL_ERROR")
-            self.assertEqual(out["error"]["details"]["reason"], "below_floor")
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
-            shutil.rmtree(ws, ignore_errors=True)
+        make_fake_skill(root, version="0.9.1", layout="0.10")
+        write_fake_media(os.path.join(ws, "in", "a.mp4"))
+        doc = request([{"id": "A", "path": "in/a.mp4"}], [{"id": "t", "type": "TRIM", "input": "A", "params": {"start": 0, "end": 1}}],
+                      [{"id": "o", "operation": "t", "path": "out/o.mp4"}])
+        rc, out, err = cli(["run", "-", "--json", "--workspace", ws], stdin=json.dumps(doc).encode(), env={"VIDEO_EDITING_FFMPEG_SKILL_DIR": root})
+        self.assertEqual(out["error"]["code"], "TOOL_ERROR")
+        self.assertEqual(out["error"]["details"]["reason"], "below_floor")
 
     def test_undetected_flags_pass_through(self):
         skill = FfmpegSkill("/nonexistent", "2.10.3", ["cut"])

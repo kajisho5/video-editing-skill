@@ -1204,7 +1204,7 @@ class Executor:
                 # keeps exactly the planned frames (a time rounded up would let the next frame in)
                 until = Time(Fraction(math.floor(want.value * 1000), 1000))
                 self.log(f"run {ref}: input {r!r} ({row['fps']} fps) conformed to {float(rate):g} fps, {want.text(6)}s (whole frames)")
-                path = call("fit", ["--fps", _fps_text(rate), "--duration", until.tool_arg(), "--method", "trim"] + enc, [path])
+                path = call("fit", ["--fps", _fps_text(rate), "--duration", until.tool_arg(), "--method", "trim"] + self._even_frame_flags(r) + enc, [path])
                 row["action"] = "conform"
             else:
                 end = Time(Fraction(math.floor(want.value * 1_000_000), 1_000_000))   # not rounded up past the last whole frame
@@ -1218,6 +1218,16 @@ class Executor:
             paths.append(path)
         self.whole_frames[ref] = report
         return paths
+
+    def _even_frame_flags(self, r: str) -> List[str]:
+        """fit.py flags that bring an input whose stored frame has an odd side to the even frame join.py makes of it (floored); none
+        for an even one. fit.py at 0.11 hands an odd frame to the encoder as it is and fails (later ones scale it themselves)."""
+        prof = self.profile(r)
+        stored, w, h = prof["stored"], prof["width"], prof["height"]
+        if not stored or not w or not h or not (stored[0] % 2 or stored[1] % 2):
+            return []
+        w, h = w - w % 2, h - h % 2
+        return ["--aspect", f"{w}:{h}", "--fit", "crop", "--width", str(w)]
 
     def _flag_call(self, ref: str, tag: str, what: str, t0: str, temps: List[str], acc: Dict[str, Any], tool: str, argv_tail: List[str],
                    inputs: List[str]) -> str:

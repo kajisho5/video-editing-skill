@@ -25,9 +25,6 @@ class ComputeVersionTests(unittest.TestCase):
         self.git("init", "-q")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init")
 
-    def tearDown(self):
-        shutil.rmtree(self.repo, ignore_errors=True)
-
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

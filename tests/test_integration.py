@@ -693,10 +693,6 @@ class SegmentCacheLongFormTests(unittest.TestCase):
             subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10",
                             "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", cls.long], check=True)
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def run_cli(self, ws, keep, expect=0):
         doc = request([{"id": "L", "path": self.long}], [{"id": "c", "type": "CUT", "input": "L", "params": {"keep": keep}}],
                       [{"id": "o", "operation": "c", "path": "out/cut.mp4"}], options={"segment_cache": True, "overwrite": True})
@@ -771,10 +767,6 @@ class KeyframeAwareCutTests(unittest.TestCase):
                         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "12", "-c:v", "libx264", "-preset", "veryfast",
                         "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", cls.src], check=True)
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def trim(self, start, end):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
         doc = request([{"id": "S", "path": self.src}], [{"id": "t", "type": "TRIM", "input": "S", "params": {"start": start, "end": end, "precision": "auto"}}],
@@ -848,10 +840,6 @@ class SmartCutTests(unittest.TestCase):
                         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "4", "-c:v", "mpeg4", "-g", "30",
                         "-c:a", "aac", cls.mpeg4], check=True)
         cls.smart = FFMPEG_SKILL.cut_has_smart()
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def run_(self, src, op):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
@@ -955,10 +943,6 @@ class PunchInTests(unittest.TestCase):
                         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "4",
                         "-vf", "drawbox=x=40:y=60:w=40:h=40:color=red:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", cls.src], check=True)
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def test_face_left_of_centre_stays_in_the_zoomed_frame(self):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
         doc = request([{"id": "S", "path": self.src}],
@@ -1009,10 +993,6 @@ class MultiAspectTests(unittest.TestCase):
         subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30",
                         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "6", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-ac", "2", cls.src], check=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def doc(self, vertical_x):
         ops = [{"id": f"s{i}", "type": "TRIM", "input": "S", "params": {"start": a, "end": b}} for i, (a, b) in enumerate(self.SHOTS)]
@@ -1079,10 +1059,6 @@ class GeneratedClipTests(unittest.TestCase):
                         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", cls.edit], check=True)
         subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "mandelbrot=size=480x360:rate=24",
                         "-t", "3", "-vf", "setsar=4/3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", cls.gen], check=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def test_generated_clip_joins_without_drift_and_carries_the_mark(self):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
@@ -1157,10 +1133,6 @@ class StingerTests(unittest.TestCase):
                              "drawbox=x=0:y=0:w=320:h=180:color=green@1:t=fill:replace=1:enable='eq(n,15)'",
                              "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1.2",
                              "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s16le", "-shortest", cls.st], check=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def doc(self, cut_point=0.5, cover=None):
         tr = {"type": "stinger", "stinger": "S", "cut_point": cut_point, "cover": cover or {"start": 0.5, "end": {"frames": 16, "fps": 30}}}
@@ -1296,10 +1268,6 @@ class ConcatFrameRateTests(unittest.TestCase):
                                + ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", path], check=True)
                 cls.paths[(name, col)] = path
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def join(self, clips, fps=None):
         """clips: [(rate name, colour)], each colour different from the one before; returns (response, output path)."""
         ids = {c: f"{c[0]}_{c[1]}" for c in clips}
@@ -1404,10 +1372,6 @@ class ConcatXfadeFrameRateTests(unittest.TestCase):
                                 "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=0.1,adelay=1000,apad", "-t", "2"] + vf
                                + ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", path], check=True)
                 cls.paths[(name, col)] = path
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def join(self, clips, transition, fps=None):
         """clips: [(rate name, colour)], each colour different from the one before; returns (response, output path)."""
@@ -1531,10 +1495,6 @@ class MotionSpanTests(unittest.TestCase):
                         "-filter_complex", "[0][1][2]concat=n=3:v=1:a=0[v];[3][4][5]concat=n=3:v=0:a=1[a]", "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", cls.src], check=True)
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
-
     def propose(self, body):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
         doc = dict({"schema": "video-editing/propose@1", "source": self.src}, **body)
@@ -1603,10 +1563,6 @@ class CondenseTests(unittest.TestCase):
                         "-f", "lavfi", "-i", "sine=f=440:sample_rate=48000:d=2",
                         "-filter_complex", "[2]volume=-50dB[q];[1][q][3]concat=n=3:v=0:a=1[a]", "-map", "0:v", "-map", "[a]",
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", cls.src], check=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def cli_doc(self, cmd, doc, ws):
         rc, out, err = cli([cmd, "-", "--json", "--workspace", ws, "--allowed-input", self.media], stdin=json.dumps(doc).encode(), env=self.env)
@@ -1680,10 +1636,6 @@ class SizeLimitTests(unittest.TestCase):
                 cmd += ["-f", "lavfi", "-i", f"sine=f=440:sample_rate=48000:d={secs}", "-c:a", "aac"]
             subprocess.run(cmd + ["-t", str(secs), "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-pix_fmt", "yuv420p",
                                   os.path.join(cls.media, name + ".mp4")], check=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
 
     def run_size(self, name, limit):
         ws = tempfile.mkdtemp(prefix="ws-", dir=self.root)
@@ -2033,7 +1985,8 @@ class MediaMatrixE2ETests(unittest.TestCase):
         self.assertEqual((out["error"]["details"]["reason"], out["error"]["details"]["frame"]), ("odd_frame", [641, 361]))
         self.assertFalse(os.path.exists(os.path.join(self.ws, ".video-editing")), "nothing ran")
         for op, frame in (({"type": "RESIZE", "input": "O", "params": {"width": 202}}, (202, 114)), ({"type": "FIT", "input": "O", "params": {"aspect": "1:1"}}, fit_frame((642, 642), (362, 362))),
-                          ({"type": "CONCAT", "inputs": ["O", "A"], "params": {}}, (640, 360))):
+                          ({"type": "CONCAT", "inputs": ["O", "A"], "params": {}}, (640, 360)),
+                          ({"type": "CONCAT", "inputs": ["O", "A"], "params": {"fps": 24}}, (640, 360))):   # conformed to the rate first (fit.py)
             self.setUp()
             doc = request([self.src("odd", "O"), self.src("a", "A")], [dict(op, id="x")], [{"id": "o", "operation": "x", "path": "out/o.mp4"}])
             out = self.run_cli("run", doc)

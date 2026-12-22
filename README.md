@@ -303,7 +303,7 @@ without `width` keep the source width when the target aspect is not wider than t
 `even()` is ffmpeg-skill's rule (round, then up to even). `ROTATE` changes neither size nor aspect on its own terms
 — it turns the picture `degrees` clockwise (`90 | 180 | 270`) and/or mirrors it (`flip: h | v`; at least one of the
 two is required), mapped straight onto `fit.py --rotate`/`--flip` (0.3.0, ADR-011); a 90/270 turn swaps width and
-height (every source pixel kept losslessly, like `TRIM`/`CUT`/`SPEED`/`OVERLAY` — no scaling, padding or cropping,
+height (the whole picture kept, like `TRIM`/`CUT`/`SPEED`/`OVERLAY` — no scaling, padding or cropping,
 unlike `RESIZE`/`FIT`/`FILL`), 180 and a flip alone keep the frame as it is. The target frame is computed from the
 probed source *before* execution, reported as `normalized.target_frame` in plan steps and operation records, and
 the output must match it exactly. Rotation metadata (a display matrix) is honoured; nothing is ever stretched.
