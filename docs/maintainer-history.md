@@ -1,6 +1,6 @@
 # Maintainer history (moved from CLAUDE.md, 2026-12-22)
 
-What CLAUDE.md held until 2026-12-22, unchanged. It is a record, not instructions: versions, pull request states and "this change" describe the day they were written. The rules that still hold are in [CLAUDE.md](../CLAUDE.md); the decisions are in [decisions.md](decisions.md). Known to be out of date: `version` 0.8.0, and pull request #10, which was closed without merging.
+What CLAUDE.md held until 2026-12-22, unchanged. It is a record, not instructions: versions, pull request states and "this change" describe the day they were written. The rules that still hold are in [AGENTS.md](../AGENTS.md); the decisions are in [decisions.md](decisions.md). Known to be out of date: `version` 0.8.0, and pull request #10, which was closed without merging.
 
 ---
 
