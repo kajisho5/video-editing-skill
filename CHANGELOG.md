@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.5 - 2026-12-22
+
+- ci: cancel a pull request's superseded test run (#75) (c845478)
+
 ## v0.10.4 - 2026-12-22
 
 - fix: measure a source with non-square pixels at its display size (#74) (5c39424)
