@@ -41,7 +41,7 @@ AVAILABLE_OPERATIONS = [t for t in ALL_OPERATIONS if not ((t == "ROTATE" and not
 HAS_STINGER = (READY and all(t in FFMPEG_SKILL.tools for t in ("broll", "audio", "look")) and FFMPEG_SKILL.missing_flags("overlay", ["--video", "--place"]) == []
                and FFMPEG_SKILL.missing_flags("look", ["--at", "--width", "--no-timecode"]) == [])
 HAS_SHOTS = READY and "scenes" in FFMPEG_SKILL.tools and FFMPEG_SKILL.missing_flags("scenes", ["--shots"]) == []   # static spans (ADR-025)
-HAS_EXPORT_SIZE = READY and "export" in FFMPEG_SKILL.tools and FFMPEG_SKILL.missing_flags("export", ["--max-mb", "--no-scale", "--allow-long"]) == []
+HAS_EXPORT_SIZE = READY and "export" in FFMPEG_SKILL.tools and FFMPEG_SKILL.missing_flags("export", ["--max-mb", "--no-scale"]) == []
 HAS_JOIN_COPY = READY and FFMPEG_SKILL.missing_flags("join", ["--copy"]) == []   # join.py --copy, from 2.24.0 (segment cache, ADR-018)
 ENGINE_VERSION = (parse_version(FFMPEG_SKILL.version) or (0, 0, 0)) if READY else (0, 0, 0)
 # join.py holds each clip's picture and sound to one length only from 2.4.1 (behaviour, no flag): before it, a clip's AAC tail starts the

@@ -307,7 +307,7 @@ _BASE_FLAGS = {"probe": [], "cut": ["--start", "--end", "--segments", "--accurat
                        "--rotate", "--flip"],
                "overlay": ["--image", "--video", "--position", "--margin", "--scale", "--opacity", "--start", "--end", "--fade"],
                "broll": ["--insert", "--at", "--duration", "--audio"], "audio": ["--replace"],
-               "silence": ["--list", "--threshold", "--min-silence"], "scenes": [], "export": ["--preset", "--no-scale", "--allow-long"],
+               "silence": ["--list", "--threshold", "--min-silence"], "scenes": [], "export": ["--preset", "--no-scale"],
                "freeze": ["--at", "--hold", "--mode"], "reverse": ["--no-audio"],
                "insert": ["--duration", "--width", "--height", "--fps", "--zoom", "--zoom-amount", "--pan"],
                "crop": ["--x", "--y", "--width", "--height", "--fps"], "look": ["--at", "--width", "--no-timecode"]}
