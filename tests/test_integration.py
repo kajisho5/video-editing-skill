@@ -2045,7 +2045,7 @@ class MediaMatrixE2ETests(unittest.TestCase):
         one = {"input": "H"}
         for op, new, old, secs in (({"type": "CONCAT", "inputs": ["H", "A"], "params": {}}, (640, 360), (480, 360), 8.0),
                                    (dict(one, type="RESIZE", params={"width": 320}), (320, 180), (320, 240), 2.0),
-                                   (dict(one, type="FIT", params={"aspect": "21:9"}), (640, 274), (480, 206), 2.0),
+                                   (dict(one, type="FIT", params={"aspect": "21:9"}), (640, 274), fit_frame((840, 360), (480, 206)), 2.0),
                                    (dict(one, type="CONDENSE", params={"segments": [{"label": "x", "start": 0.5, "end": 1}], "rules": {"x": "cut"}, "default": "keep"}), (640, 360), (480, 360), 1.5),
                                    (dict(one, type="TRIM", params={"start": 0, "end": 1}), (480, 360), (480, 360), 1.0)):
             with self.subTest(op["type"]):
