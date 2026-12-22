@@ -1642,7 +1642,7 @@ class Executor:
         if "export" not in self.skill.tools:
             raise EditError("TOOL_ERROR", "max_size needs ffmpeg-skill/export, which this checkout does not provide", {"missing": ["tool:ffmpeg-skill/export"]},
                             retryable=False)
-        gaps = self.skill.missing_flags("export", ["--preset", "--no-scale", "--allow-long", "--max-mb"])
+        gaps = self.skill.missing_flags("export", ["--preset", "--no-scale", "--max-mb"])
         if gaps:
             raise EditError("TOOL_ERROR", f"max_size needs ffmpeg-skill/export {' '.join(gaps)}", {"missing": [f"flag:ffmpeg-skill/export {g}" for g in gaps]},
                             retryable=False)
@@ -1668,7 +1668,7 @@ class Executor:
         for _ in range(self.SIZE_ATTEMPTS):
             _remove(partial)
             argv = [src, "-o", partial]
-            for flag, val in (("--preset", "youtube"), ("--no-scale", None), ("--allow-long", None), ("--max-mb", f"{target:.4f}")):
+            for flag, val in (("--preset", "youtube"), ("--no-scale", None), ("--max-mb", f"{target:.4f}")):
                 spelled = self.skill.resolve_flag("export", flag) or flag
                 argv += [spelled] + ([val] if val is not None else [])
             self.log(f"output {ref}: ffmpeg-skill/export --max-mb {target:.3f}")
@@ -1682,7 +1682,7 @@ class Executor:
             attempts.append({"target_mib": round(target, 4), "bytes": size, "ratio": round(size / limit, 4)})
             nxt = self.next_size_target(target, size, limit)
             done = {"limit_bytes": limit, "bytes": size, "ratio": round(size / limit, 4), "attempts": attempts, "two_pass": True,
-                    "engine": "ffmpeg-skill/export --preset youtube --no-scale --allow-long --max-mb", "under_floor": False}
+                    "engine": "ffmpeg-skill/export --preset youtube --no-scale --max-mb", "under_floor": False}
             if nxt is None:
                 return done
             if size <= limit and len(attempts) >= 2 and abs(size - attempts[-2]["bytes"]) <= 0.01 * size:

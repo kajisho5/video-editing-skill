@@ -452,7 +452,7 @@ def skill_contract() -> Dict[str, Any]:
         "encoding": ENCODING,
         # ---- target file size (docs/decisions.md ADR-028)
         "size_limit": {"request_field": "project.outputs[].max_size: {mb: 25} (one of bytes, kb, mb, gb = 10^3 steps; kib, mib, gib = 2^10 steps); 100 kB .. 50 GB",
-                       "engine": "ffmpeg-skill/export --preset youtube --no-scale --allow-long --max-mb <target MiB>: a two-pass x264 encode at the video bitrate "
+                       "engine": "ffmpeg-skill/export --preset youtube --no-scale --max-mb <target MiB>: a two-pass x264 encode at the video bitrate "
                                  "the running time leaves after the audio (AAC 192k), at the produced frame size and rate",
                        "retry": "measured after each encode: over the limit -> target x limit / size x 0.97; under 90 % -> target x 0.95 x limit / size; up to 5 "
                                 "encodes; the delivered file lies in [90 %, 100 %] of the limit",

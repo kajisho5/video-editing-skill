@@ -1819,3 +1819,24 @@ the agent presents them and records the approval. `propose` (ADR-024, ADR-025) i
 ### Contract
 
 Additive: one entry in the unpinned `provides` block. `contract_version` unchanged.
+
+
+## ADR-045 — A size-limited output passes no `--allow-long`
+
+2026-12-22.
+
+### Context
+
+`max_size` (ADR-028) called `ffmpeg-skill export --preset youtube --no-scale --allow-long --max-mb`. `--allow-long` keeps a video
+past the preset's length limit, and the youtube preset has no length limit in any release checked (3.0.0, 3.15.1, 4.0.0, main).
+So the flag never did anything. ffmpeg-skill main now refuses a flag it would not read, and every `max_size` output failed with
+`OUTPUT_ERROR` ("--allow-long was given, and it is only read with a --preset that has a length limit").
+
+### Decision
+
+`export` is called with `--preset youtube --no-scale --max-mb`. `--allow-long` is no longer required of the engine either.
+The encode is unchanged. This replaces the command line in ADR-028.
+
+### Contract
+
+The `engine` text of the `max_size` block no longer names `--allow-long`. No key, operation or type changes.
