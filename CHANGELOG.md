@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.6 - 2026-12-29
+
+- Keep offline ripple available when a mixed installation selects scripts (1436562)
+- Compare canonical paths in the missing-engine check on Windows (56e44e1)
+- Support verified frame CUT and ripple editing with a standalone ffmpeg-skill binary (2c25202)
+
 ## v0.10.5 - 2026-12-22
 
 - ci: cancel a pull request's superseded test run (#75) (c845478)
