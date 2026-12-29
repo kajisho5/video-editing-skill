@@ -13,6 +13,7 @@ request fields: a caller that produces the request (an agent, an AI) cannot wide
 """
 import argparse
 import json
+import os
 import sys
 from typing import Any, Dict, List, Optional
 
@@ -23,7 +24,7 @@ from .contract_check import run_check
 from .doctor import doctor_report, format_doctor
 from .errors import EditError
 from .executor import Executor, _Failed
-from .ffmpeg_skill import MIN_VERSION, engine_doctor, install_signal_handlers, locate, tool_versions
+from .ffmpeg_skill import ENV_DIR, MIN_VERSION, engine_doctor, install_signal_handlers, locate, native_program, tool_versions
 from .paths import PathPolicy
 from .project import parse_request
 from .response import check_response
@@ -77,11 +78,21 @@ def _read_request(arg: str) -> Dict[str, Any]:
     return doc
 
 
-def _engine(args: argparse.Namespace):
+def _engine(args: argparse.Namespace, project=None, *, ripple=False):
     skill = locate(args.ffmpeg_skill_dir)
     if skill is None:
         raise EditError("TOOL_ERROR", "ffmpeg-skill not found (set VIDEO_EDITING_FFMPEG_SKILL_DIR or --ffmpeg-skill-dir)", retryable=False)
-    if skill.missing_tools():
+    if skill.program:
+        from .native_cut import check_request
+        has_ripple = "--ripple" in (skill.cli_flags("cut") or ())
+        if ripple:
+            if not has_ripple:
+                raise EditError("TOOL_ERROR", f"{skill.program}: missing cut --ripple", retryable=False)
+            if skill.cli_flags("silence"):
+                skill.tools.append("silence")
+        else:
+            check_request(project, skill.program, has_ripple)
+    elif skill.missing_tools():
         raise EditError("TOOL_ERROR", f"ffmpeg-skill {skill.version} at {skill.root} lacks required tools {skill.missing_tools()}",
                         {"missing": [f"tool:ffmpeg-skill/{t}" for t in skill.missing_tools()]}, retryable=False)
     if skill.below_floor():
@@ -153,7 +164,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
     policy = _policy(args)
     raw = _read_request(args.request)
     project = parse_request(raw, policy)
-    skill, versions, doctor = _engine(args)
+    skill, versions, doctor = _engine(args, project)
     ex = Executor(project, skill, versions, _log if args.verbose else None, engine_doctor=doctor)
     ex.request_sha256 = stable_hash(raw)
     ex.probe_sources()
@@ -168,7 +179,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     policy = _policy(args)
     raw = _read_request(args.request)
     project = parse_request(raw, policy)
-    skill, versions, doctor = _engine(args)
+    skill, versions, doctor = _engine(args, project)
     install_signal_handlers()
     ex = Executor(project, skill, versions, _log if args.verbose else None, engine_doctor=doctor)
     ex.request_sha256 = stable_hash(raw)
@@ -213,8 +224,10 @@ def cmd_ripple(args: argparse.Namespace) -> int:
     policy = _policy(args)
     raw = _read_request(args.request)
     skill = None
-    if not (isinstance(raw, dict) and raw.get("fps") is not None and raw.get("duration") is not None and raw.get("silence") is False):
-        skill, _versions, _doctor = _engine(args)
+    offline = isinstance(raw, dict) and raw.get("fps") is not None and raw.get("duration") is not None and raw.get("silence") is False
+    selected = args.ffmpeg_skill_dir or os.getenv(ENV_DIR)
+    if not offline or (selected and os.path.isfile(native_program(selected))):
+        skill, _versions, _doctor = _engine(args, ripple=True)
     body = ripple(raw, policy, skill, overwrite=args.overwrite)
     doc = {"ok": True, "schema": RESULT_SCHEMA, "skill": {"id": SKILL_ID, "version": VERSION}, "command": "ripple", "request_sha256": stable_hash(raw)}
     doc.update(body)

@@ -28,6 +28,8 @@ def operation_availability(skill, eng: Optional[Dict[str, Any]]) -> List[Dict[st
         else:
             if not skill.version_supported():
                 missing.append(f"ffmpeg-skill version {skill.version} (needs >={_floor()})")
+            if skill.program and t != "CUT":
+                missing.append("native engine does not support this general operation")
             if script not in skill.tools:
                 missing.append(f"tool:{spec['tool']}")
             else:
@@ -77,7 +79,7 @@ def engine_compatibility(skill) -> Dict[str, Any]:
                     "spellings": {f: skill.resolve_flag(t, f) for f in FLAG_SPELLINGS if t != "probe"}}
     # cut.py --smart (3.2.3+): what precision smart runs as on this checkout (ADR-031)
     return {"version_floor": ">=" + _floor(), "upper_bound": None, "tools": tools,
-            "smart_cut": "cut" in skill.tools and skill.cut_has_smart()}
+            "smart_cut": not skill.program and "cut" in skill.tools and skill.cut_has_smart()}
 
 
 def doctor_report(ffmpeg_skill_dir: Optional[str] = None, workspace: Optional[str] = None, allowed_inputs: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -86,10 +88,14 @@ def doctor_report(ffmpeg_skill_dir: Optional[str] = None, workspace: Optional[st
     checks.append({"check": "python", "status": "AVAILABLE", "version": platform.python_version(), "platform": platform.system()})
     checks.append({"check": "skill", "status": "AVAILABLE", "id": SKILL_ID, "version": VERSION})
 
-    skill = locate(ffmpeg_skill_dir)
+    try:
+        skill = locate(ffmpeg_skill_dir)
+    except EditError as exc:
+        skill = None
+        problems.append(exc.message)
     if skill is None:
         checks.append({"check": "ffmpeg-skill", "status": "MISSING",
-                       "detail": f"not found; set {ENV_DIR} or --ffmpeg-skill-dir to a checkout that has scripts/probe.py"})
+                       "detail": f"not found; set {ENV_DIR} or --ffmpeg-skill-dir to a directory containing ffmpeg-skill or scripts/probe.py"})
         problems.append("ffmpeg-skill not found")
     else:
         missing = skill.missing_tools()
@@ -138,6 +144,8 @@ def doctor_report(ffmpeg_skill_dir: Optional[str] = None, workspace: Optional[st
 
     operations = operation_availability(skill, eng)
     notes: List[str] = []
+    if skill and skill.program:
+        notes.append("native: one CUT with precision frame, no segment_cache, encoding or max_size")
     for row in operations:
         if row["status"] == "AVAILABLE":
             continue
@@ -155,6 +163,10 @@ def doctor_report(ffmpeg_skill_dir: Optional[str] = None, workspace: Optional[st
                        "tools_optional": list(OPTIONAL_TOOLS), "tools_optional_missing": skill.missing_optional_tools() if skill else list(OPTIONAL_TOOLS),
                        "ffmpeg": (eng or {}).get("ffmpeg"), "ffprobe": (eng or {}).get("ffprobe"), "ready": bool((eng or {}).get("ok")),
                        "capabilities_missing": list((eng or {}).get("missing") or []), "capabilities_reported": isinstance((eng or {}).get("available"), list),
+                       **({"native_cut": {"precision": ["frame"]}} if skill and skill.program else {}),
+                       **({"native_ripple": {"rule": "ripple@1", "silence": bool(skill.cli_flags("silence")),
+                                             "subtitles": ["srt", "vtt"], "render": "transcript cut only"}}
+                          if skill and skill.program and "--ripple" in (skill.cli_flags("cut") or ()) else {}),
                        "compatibility": engine_compatibility(skill) if skill else None},
             "operations": operations, "supported_operations": supported,
             "unsupported": unsupported_detected(skill),
