@@ -187,6 +187,20 @@ class RippleCommandTests(unittest.TestCase):
         with self.assertRaises(EditError):   # silence (the default) or a probe needs the engine
             ripple(self.req(silence={"threshold_db": -40}), self.policy, overwrite=True)
 
+    def test_offline_ripple_keeps_scripts_precedence_in_mixed_install(self):
+        from video_editing_skill.ffmpeg_skill import native_program
+        os.mkdir(os.path.join(self.ws, "scripts"))
+        for name in [os.path.join(self.ws, "scripts", "probe.py"), native_program(self.ws)]:
+            with open(name, "w", encoding="utf-8") as fh:
+                fh.write("must not run")
+        request = os.path.join(self.ws, "in", "req.json")
+        with open(request, "w", encoding="utf-8") as fh:
+            json.dump(self.req(), fh)
+        with redirect_stdout(io.StringIO()):
+            code = cli.main(["ripple", request, "--json", "--workspace", self.ws, "--allowed-input",
+                             os.path.join(self.ws, "in"), "--ffmpeg-skill-dir", self.ws])
+        self.assertEqual(code, 0)
+
     def test_cli_without_engine(self):
         path = os.path.join(self.ws, "in", "req.json")
         with open(path, "w", encoding="utf-8") as fh:

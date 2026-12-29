@@ -24,7 +24,7 @@ from .contract_check import run_check
 from .doctor import doctor_report, format_doctor
 from .errors import EditError
 from .executor import Executor, _Failed
-from .ffmpeg_skill import ENV_DIR, MIN_VERSION, engine_doctor, install_signal_handlers, locate, native_program, tool_versions
+from .ffmpeg_skill import ENV_DIR, MIN_VERSION, engine_doctor, has_scripts, install_signal_handlers, locate, native_program, tool_versions
 from .paths import PathPolicy
 from .project import parse_request
 from .response import check_response
@@ -226,7 +226,7 @@ def cmd_ripple(args: argparse.Namespace) -> int:
     skill = None
     offline = isinstance(raw, dict) and raw.get("fps") is not None and raw.get("duration") is not None and raw.get("silence") is False
     selected = args.ffmpeg_skill_dir or os.getenv(ENV_DIR)
-    if not offline or (selected and os.path.isfile(native_program(selected))):
+    if not offline or (selected and not has_scripts(selected) and os.path.isfile(native_program(selected))):
         skill, _versions, _doctor = _engine(args, ripple=True)
     body = ripple(raw, policy, skill, overwrite=args.overwrite)
     doc = {"ok": True, "schema": RESULT_SCHEMA, "skill": {"id": SKILL_ID, "version": VERSION}, "command": "ripple", "request_sha256": stable_hash(raw)}

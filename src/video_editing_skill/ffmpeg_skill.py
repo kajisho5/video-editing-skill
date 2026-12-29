@@ -217,8 +217,12 @@ def detect_flags(skill: FfmpegSkill, timeout: float = 60.0) -> Tuple[Dict[str, F
     return flags, source
 
 
+def has_scripts(path: str) -> bool:
+    return os.path.isfile(os.path.join(path, "scripts", "probe.py"))
+
+
 def _candidate(path: str) -> Optional[FfmpegSkill]:
-    if not os.path.isfile(os.path.join(path, "scripts", "probe.py")):
+    if not has_scripts(path):
         return None
     version = "unknown"
     pj = os.path.join(path, "package.json")
