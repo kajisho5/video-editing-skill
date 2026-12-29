@@ -11,7 +11,7 @@ class NativeCut(unittest.TestCase):
         root = tmp_dir("no_engine_", self)
         with self.assertRaises(EditError) as raised:
             locate(root)
-        self.assertIn(root, raised.exception.message)
+        self.assertIn(os.path.realpath(root), raised.exception.message)
 
     @unittest.skipUnless(os.getenv("TEST_NATIVE_ENGINE"), "needs a native engine directory")
     def test_binary_without_scripts(self):
