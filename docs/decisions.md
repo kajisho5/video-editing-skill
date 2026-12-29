@@ -1867,3 +1867,41 @@ expected), and CONDENSE and PUNCH_IN passed but joined at 480x360, so the CONDEN
 ### Contract
 
 One more entry in `frame_semantics.rules`. No key, operation or type changes. Results for square-pixel sources do not change.
+
+## ADR-047 — Explicit binary engine for a single frame CUT
+
+A user can point --ffmpeg-skill-dir at a directory holding ffmpeg-skill
+(ffmpeg-skill.exe on Windows). Prefer the legacy path in a scripts checkout.
+An explicit engine location is authoritative. Never execute a binary found by
+searching the current directory. A bad override must report the selected path.
+
+Check the binary's doctor and the probe/cut options in tools --json before use.
+The editor reports only CUT in supported_operations. The rest of the package
+stays unavailable. Reject unsupported operations, precision, segment caching,
+encoding and size limits up front. Use --cut-params for rational times when
+offered, otherwise compile to --segments --accurate. Re-probe the output
+and require matched stream counts. The older engine does not change its
+execution path. Revert to it by selecting its checkout explicitly.
+
+## ADR-048 — Plan and render ripple@1 on the native frame clock
+
+An explicitly selected binary with a text option `cut --ripple` can plan
+the existing ripple request and render the approved transcript-only CONDENSE.
+The doctor reports this subset as `native_ripple`. General CONDENSE stays
+unavailable. Require `silence --list` and its measurement options when requested.
+Refuse missing native features with the engine path or missing option.
+
+The editor resolves paths, checks the selection and collects the text inputs.
+It sends a temporary JSON file to the binary in a private workspace directory.
+Rust places and merges the cuts, computes the EDL, clips cues and retimes
+words. The editor writes only the validated text outputs and returns
+`applied: false`. The existing agent still reviews the same request shape.
+Rendering sends the approved frame boundaries as exact fractions. It never
+detects silence again. Reject review output, speed rules, general labels and
+encoding overrides on this path. Existing offline and scripts paths remain
+available. Revert by selecting a compatible scripts checkout.
+
+Run `test_ripple`, `test_native_cut` and `test_integration.RippleTests` with
+`TEST_NATIVE_ENGINE` pointing to the directory containing the new executable.
+The cases compare timed text with the original implementation and count
+decoded frames and audible bursts at 30000/1001.

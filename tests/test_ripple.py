@@ -187,6 +187,20 @@ class RippleCommandTests(unittest.TestCase):
         with self.assertRaises(EditError):   # silence (the default) or a probe needs the engine
             ripple(self.req(silence={"threshold_db": -40}), self.policy, overwrite=True)
 
+    def test_offline_ripple_keeps_scripts_precedence_in_mixed_install(self):
+        from video_editing_skill.ffmpeg_skill import native_program
+        os.mkdir(os.path.join(self.ws, "scripts"))
+        for name in [os.path.join(self.ws, "scripts", "probe.py"), native_program(self.ws)]:
+            with open(name, "w", encoding="utf-8") as fh:
+                fh.write("must not run")
+        request = os.path.join(self.ws, "in", "req.json")
+        with open(request, "w", encoding="utf-8") as fh:
+            json.dump(self.req(), fh)
+        with redirect_stdout(io.StringIO()):
+            code = cli.main(["ripple", request, "--json", "--workspace", self.ws, "--allowed-input",
+                             os.path.join(self.ws, "in"), "--ffmpeg-skill-dir", self.ws])
+        self.assertEqual(code, 0)
+
     def test_cli_without_engine(self):
         path = os.path.join(self.ws, "in", "req.json")
         with open(path, "w", encoding="utf-8") as fh:
@@ -208,6 +222,46 @@ class RippleCommandTests(unittest.TestCase):
         self.assertEqual(r["invocation"][:2], ["video-editing", "ripple"])
         self.assertNotIn("RIPPLE", c["operations"])
         self.assertEqual(c["contract_version"], "7.0")
+
+
+@unittest.skipUnless(os.getenv("TEST_NATIVE_ENGINE"), "needs ffmpeg-skill with cut --ripple")
+class NativeRippleTests(unittest.TestCase):
+    def test_native_plan_matches_reference_and_approved_render(self):
+        import subprocess
+        from pathlib import Path
+        from helpers import cli as invoke
+        ws = make_workspace(self)
+        src = os.path.join(ws, "talk.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=10",
+                        "-c:v", "libx264", "-an", src], check=True)
+        tr = Path(ws, "in.json")
+        tr.write_text(json.dumps(transcript()), encoding="utf-8")
+        vtt = Path(ws, "in.vtt")
+        vtt.write_text("WEBVTT\n\nfirst\n00:00.500 --> 00:02.600 align:start\nHello\n\n00:04.000 --> 00:05.500\nGone\n", encoding="utf-8")
+        req = {"schema": RIPPLE_SCHEMA, "source": src, "selection": selection(SPANS), "fps": "25", "duration": "10",
+               "silence": False, "transcript": str(tr), "subtitles": [str(vtt)]}
+        old = ripple(req, PathPolicy(ws))
+        req["outputs"] = {"edl": "native.edl.json", "video": "native.mp4", "transcript": "native.json", "subtitles": ["native.vtt"]}
+        args = ["-", "--json", "--workspace", ws, "--ffmpeg-skill-dir", os.environ["TEST_NATIVE_ENGINE"]]
+        rc, result, err = invoke(["ripple", *args], stdin=json.dumps(req).encode())
+        self.assertEqual(rc, 0, (result, err))
+        self.assertFalse(Path(ws, "native.mp4").exists())
+        for key in ("events", "record", "cuts", "dropped", "removed"):
+            self.assertEqual(result[key], old[key])
+        self.assertEqual(json.loads(Path(ws, "native.json").read_text(encoding="utf-8")),
+                         json.loads(Path(old["transcript"]["path"]).read_text(encoding="utf-8")))
+        self.assertEqual(Path(ws, "native.vtt").read_text(encoding="utf-8"), Path(old["subtitles"][0]["path"]).read_text(encoding="utf-8"))
+        approved = result["edit_request"]
+        rc, report, err = invoke(["run", *args], stdin=json.dumps(approved).encode())
+        self.assertEqual(rc, 0, (report, err))
+        count = subprocess.check_output(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
+                                         "-of", "json", os.path.join(ws, "native.mp4")])
+        self.assertEqual(int(json.loads(count)["streams"][0]["nb_read_frames"]), old["record"]["frames"])
+        approved["project"]["operations"][0]["params"]["output"] = "removed"
+        approved["project"]["outputs"][0]["path"] = "review.mp4"
+        rc, report, _ = invoke(["plan", *args], stdin=json.dumps(approved).encode())
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(report["error"]["details"]["reason"], "unsupported_native_request")
 
 
 if __name__ == "__main__":

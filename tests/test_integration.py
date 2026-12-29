@@ -2093,9 +2093,8 @@ class MediaMatrixE2ETests(unittest.TestCase):
         self.assertEqual(out["error"]["details"]["reason"], "hdr_mismatch")
 
 
-@unittest.skipUnless(READY and "silence" in (FFMPEG_SKILL.tools if FFMPEG_SKILL else []), REASON)
-@unittest.skipUnless(JOIN_HOLDS_CLIPS, "join.py holds a clip's sound to its picture only from ffmpeg-skill 2.4.1 (ADR-033); 0.11.0 joins the three kept "
-                     "pieces 3 frames long (149 for 146), measured in CI")
+@unittest.skipUnless((JOIN_HOLDS_CLIPS and "silence" in FFMPEG_SKILL.tools) or (HAVE_FFMPEG and os.environ.get("TEST_NATIVE_ENGINE")),
+                     "requires silence and join with audio held to picture, or a native ripple engine")
 class RippleTests(unittest.TestCase):
     """docs/decisions.md ADR-042 (Velisa ADR-032): a 9 s clip at 30000/1001 whose sound is ten 440 Hz bursts standing for words
     (We measured um the noise. / Sorry, wrong slide. / Now results.). The word "um" and the second sentence are removed as
@@ -2109,7 +2108,7 @@ class RippleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = tmp_dir("ves-ripple-", cls)
-        cls.env = {"VIDEO_EDITING_FFMPEG_SKILL_DIR": FFMPEG_SKILL.root}
+        cls.env = {"VIDEO_EDITING_FFMPEG_SKILL_DIR": os.environ.get("TEST_NATIVE_ENGINE") or FFMPEG_SKILL.root}
         cls.media = os.path.join(cls.root, "media")
         os.makedirs(cls.media)
         cls.src = os.path.join(cls.media, "talk.mp4")

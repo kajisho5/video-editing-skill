@@ -2,10 +2,12 @@
 
 video-editing-skill never runs ffmpeg itself. Every media operation is a subprocess
     [python, <ffmpeg-skill>/scripts/<tool>.py, <typed argv>, --json]
+or, for an explicitly selected native engine, [<program>, <tool>, <typed argv>, --json]
 built from validated values, in its own process group, with a scrubbed environment and a timeout.
 The reply is ffmpeg-skill's --json document ({"status": "completed" | "failed", ...}).
 
-Location (first hit wins): VIDEO_EDITING_FFMPEG_SKILL_DIR, --ffmpeg-skill-dir (CLI), ~/.claude/skills/ffmpeg-skill,
+An explicit --ffmpeg-skill-dir or VIDEO_EDITING_FFMPEG_SKILL_DIR is authoritative.
+Only without either do we search ~/.claude/skills/ffmpeg-skill,
 ./vendor/ffmpeg-skill, ../ffmpeg-skill, ../kajisho5/ffmpeg-skill. A directory counts when it has scripts/probe.py.
 """
 import json
@@ -19,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 from .errors import EditError
+from .native_cut import inspect_engine
 
 ENV_DIR = "VIDEO_EDITING_FFMPEG_SKILL_DIR"
 # No version window (ADR-013). What differs between ffmpeg-skill releases - which tools exist, which flags each tool
@@ -66,6 +69,9 @@ class FfmpegSkill:
     # and then flags are passed under their historical spelling exactly as before detection existed.
     flags: Optional[Dict[str, FrozenSet[str]]] = field(default=None, repr=False, compare=False)
     flag_source: Dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+
+    program: Optional[str] = None
+    native_report: Optional[Dict[str, Any]] = None
 
     def script(self, tool: str) -> str:
         return os.path.join(self.root, "scripts", f"{tool}.py")
@@ -211,8 +217,12 @@ def detect_flags(skill: FfmpegSkill, timeout: float = 60.0) -> Tuple[Dict[str, F
     return flags, source
 
 
+def has_scripts(path: str) -> bool:
+    return os.path.isfile(os.path.join(path, "scripts", "probe.py"))
+
+
 def _candidate(path: str) -> Optional[FfmpegSkill]:
-    if not os.path.isfile(os.path.join(path, "scripts", "probe.py")):
+    if not has_scripts(path):
         return None
     version = "unknown"
     pj = os.path.join(path, "package.json")
@@ -226,12 +236,24 @@ def _candidate(path: str) -> Optional[FfmpegSkill]:
     return FfmpegSkill(os.path.realpath(path), version, tools)
 
 
+def native_program(root: str) -> str:
+    return os.path.join(root, "ffmpeg-skill.exe" if os.name == "nt" else "ffmpeg-skill")
+
+
 def locate(explicit: Optional[str] = None) -> Optional[FfmpegSkill]:
+    selected = explicit or os.environ.get(ENV_DIR)
+    if selected:
+        old = _candidate(selected)
+        if old:
+            return old
+        root = os.path.realpath(selected)
+        program = native_program(root)
+        if not os.path.isfile(program):
+            raise EditError("TOOL_ERROR", f"ffmpeg-skill not found at {program} or {root}/scripts/probe.py", retryable=False)
+        native = inspect_engine(program, clean_env())
+        return FfmpegSkill(root, native["doctor"]["version"], ["probe", "cut"], native["flags"],
+                           {"probe": "tools", "cut": "tools"}, program, native["doctor"])
     candidates: List[str] = []
-    if explicit:
-        candidates.append(explicit)
-    if os.environ.get(ENV_DIR):
-        candidates.append(os.environ[ENV_DIR])
     candidates += [os.path.expanduser("~/.claude/skills/ffmpeg-skill"), os.path.join(os.getcwd(), "vendor", "ffmpeg-skill"),
                    os.path.join(os.getcwd(), "..", "ffmpeg-skill"), os.path.join(os.getcwd(), "..", "kajisho5", "ffmpeg-skill")]
     for c in candidates:
@@ -245,6 +267,10 @@ def engine_doctor(skill: FfmpegSkill, timeout: float = 60.0) -> Dict[str, Any]:
     """ffmpeg-skill's own doctor (`scripts/_contract.py doctor --json`): ffmpeg / ffprobe versions and whether
     its required capabilities are present. This skill never runs ffmpeg or ffprobe itself, not even for a
     version string; ffmpeg-skill is the only FFmpeg boundary."""
+    if skill.native_report:
+        # Rust doctor requires both executables but reports only FFmpeg's version.
+        return {"ok": True, "ffmpeg": skill.native_report["ffmpeg"], "ffprobe": "present (version unknown)",
+                "missing": [], "available": None, "detail": None}
     script = os.path.join(skill.root, "scripts", "_contract.py")
     result: Dict[str, Any] = {"ffmpeg": None, "ffprobe": None, "ok": False, "missing": [], "available": None, "detail": None}
     if not os.path.isfile(script):
@@ -368,7 +394,8 @@ def run_tool(skill: FfmpegSkill, tool: str, argv: List[str], timeout: float, dry
     for a in argv:
         if not isinstance(a, str) or "\x00" in a:
             raise EditError("INTERNAL_ERROR", "argument is not a clean string")
-    cmd = [sys.executable, skill.script(tool)] + list(argv) + ["--json"] + (["--dry-run"] if dry_run else [])
+    prefix = [skill.program, tool] if skill.program else [sys.executable, skill.script(tool)]
+    cmd = prefix + list(argv) + ["--json"] + (["--dry-run"] if dry_run else [])
     t0 = time.monotonic()
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_env(), **_group_kwargs())
@@ -446,6 +473,9 @@ def tool_error(run: ToolRun, what: str) -> EditError:
         if isinstance(reason, str):
             details["ffmpeg_skill_reason"] = reason
         return EditError("INVALID_INPUT", f"{what}: {msg or run.stderr_tail}", details, retryable=False)
+    if kind == "verification" and run.tool == "cut" and "--cut-params" in run.argv:
+        return EditError("VALIDATION_ERROR", f"{what}: {msg or run.stderr_tail}",
+                         {"tool": run.tool, "ffmpeg_skill_error": kind}, retryable=False)
     if kind == "missing_tool" or run.exit_code == 127:
         return EditError("TOOL_ERROR", f"{what}: ffmpeg/ffprobe missing", {"tool": run.tool, "ffmpeg_skill_error": "missing_tool"}, retryable=False)
     return EditError("TOOL_ERROR", f"{what}: {msg or run.stderr_tail or f'exit {run.exit_code}'}",

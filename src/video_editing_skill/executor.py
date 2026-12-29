@@ -23,6 +23,8 @@ from .errors import EditError
 from .ffmpeg_skill import FfmpegSkill, cancelled, missing_capabilities, probe, run_tool, tool_error
 from .operations import ENCODING_DEFAULTS, MEDIA, condense_pieces, condense_played, even, params_to_json, punch_window
 from .paths import is_within
+from . import native_ripple
+from .native_cut import cut_args, verify_streams
 from .project import EditProject
 from .timebase import RateError, Time, frames_at, parse_rate, probed_rate, transition_frames
 from .timeline import Clip, build_timelines
@@ -222,7 +224,7 @@ class Executor:
                     needs.append(("fit", ["--fps", "--duration", "--method"]))
                 for tool, flags in needs:
                     gaps += [f"flag:ffmpeg-skill/{tool} {f}" for f in self.skill.missing_flags(tool, flags)]
-            if op.type == "CONDENSE":   # cut each piece, fit --duration a sped one, join them (ADR-026)
+            if op.type == "CONDENSE" and not self.skill.program:   # cut each piece, fit --duration a sped one, join them (ADR-026)
                 needs = [("cut", ["--start", "--end", "--accurate"]), ("join", ["--transition", "--width", "--height", "--fps"])]
                 if any("factor" in r for r in list(op.params["rules"].values()) + [op.params["default"]]):
                     needs.append(("fit", ["--duration", "--method", "--max-speed"]))
@@ -532,6 +534,8 @@ class Executor:
             op = self.project.operations[ref]
             key: Dict[str, Any] = {"operation_id": op.operation_id, "tool": op.tool, "tool_versions": self.tool_versions,
                                    "skill_version": VERSION, "container": output_extension(self.project, ref)}
+            if self.skill.program:
+                key["native_cut"] = "ripple@1" if op.type == "CONDENSE" else "cut-params" if "--cut-params" in (self.skill.cli_flags("cut") or ()) else "segments"
             if op.encoding:
                 key["encoding"] = dict(op.encoding)
             if self.segmented(ref):   # a segment render is other bytes than the single-pass one: never reused for it
@@ -662,6 +666,9 @@ class Executor:
     def _preview(self, ref: str) -> Dict[str, Any]:
         """ffmpeg-skill --dry-run for one step: the commands it would run. Nothing is written."""
         if self.project.operations[ref].type == "CONDENSE":
+            if self.skill.program:
+                run = self._native_ripple(ref)
+                return {"ok": run.ok, "commands": run.commands, "note": None if run.ok else run.stderr_tail}
             return {"ok": True, "commands": [], "note": "CONDENSE runs ffmpeg-skill cut per piece, fit --duration per sped piece and join; each call's commands are recorded when it runs"}
         if self.project.operations[ref].type == "PUNCH_IN":
             return {"ok": True, "commands": [], "note": "PUNCH_IN runs ffmpeg-skill cut, crop, fit and join in turn; each call's commands are recorded when it runs"}
@@ -741,6 +748,8 @@ class Executor:
                 dur = self._probe_duration(inputs[0])
             if dur is None:
                 dur = Time.from_float(10.0)  # dry-run placeholder only; the real run probes
+        if self.skill.program and "--cut-params" in (self.skill.cli_flags("cut") or ()):
+            return cut_args(op, inputs, out)
         return st.argv_for(inputs, out, image, dur, resolve=lambda flag: self.skill.resolve_flag(st.script, flag), engine_args=self._engine_args(op))
 
     def _engine_args(self, op) -> Dict[str, Any]:
@@ -820,16 +829,18 @@ class Executor:
             commands, seconds, segments = self._run_segments(ref, partial, t0)
         elif op.type == "PUNCH_IN":
             commands, seconds = self._run_punch_in(ref, partial, t0)
-        elif op.type == "CONDENSE":
+        elif op.type == "CONDENSE" and not self.skill.program:
             commands, seconds = self._run_condense(ref, partial, t0)
         elif op.stinger is not None:
             commands, seconds = self._run_stinger(ref, partial, t0)
         elif self.joins_whole_frames(ref):
             commands, seconds = self._run_concat(ref, partial, t0)
         else:
-            argv = self._argv(ref)
             self.log(f"run {ref}: {st.tool}")
-            run = run_tool(self.skill, st.script, argv, timeout=self.project.options.timeout_seconds)
+            if op.type == "CONDENSE":
+                run = self._native_ripple(ref, partial)
+            else:
+                run = run_tool(self.skill, st.script, self._argv(ref), timeout=self.project.options.timeout_seconds)
             commands, seconds = run.commands, run.seconds
             engine_doc = run.document if isinstance(run.document, dict) else None
             if not run.ok:
@@ -1450,6 +1461,11 @@ class Executor:
             raise err
         return out
 
+    def _native_ripple(self, ref: str, output: Optional[str] = None):
+        op = self.project.operations[ref]
+        return native_ripple.call(self.skill, self.project.policy.workspace, self._path_of(op.inputs[0], False),
+                                  native_ripple.approved(op), output, self.project.options.timeout_seconds)
+
     def _run_condense(self, ref: str, partial: str, t0: str) -> tuple:
         """Each piece that is kept is cut out frame-accurately; a sped one is then retimed by fit.py --duration (method speed:
         picture and pitch-preserved sound, as SPEED); the pieces are joined in order with no transition."""
@@ -1618,6 +1634,8 @@ class Executor:
             if abs(float(dur) - clip.duration.seconds) > tol:
                 raise EditError("VALIDATION_ERROR", f"{what}: duration {float(dur):.3f}s differs from the expected {clip.duration.seconds:.3f}s by more than {tol}s",
                                 {"observed": float(dur), "expected": clip.duration.seconds, "tolerance": tol})
+        if self.skill.program:
+            verify_streams(self.source_probes[op.inputs[0]], doc)
         self._validate_media(op, doc, what)
         return doc
 

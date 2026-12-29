@@ -444,7 +444,7 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
                     raise EditError("INVALID_REQUEST", f"silence.{k}: must be a number between {lo} and {hi}")
                 cfg[k] = float(v)
     sil_cfg: Optional[Dict[str, float]] = None if doc.get("silence") is False else cfg
-    # the source's rate and duration: given, or measured by ffmpeg-skill's probe
+    native = bool(getattr(skill, "program", None))
     # the source's rate and frame count: given (fps, duration), or measured by ffmpeg-skill's probe (r_frame_rate, the video stream's
     # nb_frames, else its duration): the picture's own frames, not the container's duration, which the sound can make longer
     rate_raw, dur_raw = doc.get("fps"), doc.get("duration")
@@ -488,48 +488,24 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
         from .proposals import _engine_json, _secs
         argv = [src, "--list", f"--threshold={sil_cfg['threshold_db']:g}", "--min-silence", f"{sil_cfg['min_seconds']:g}"]
         sdoc = _engine_json(skill, "silence", argv, "ripple silence")
+        if native and not isinstance(sdoc.get("silences"), list):
+            raise EditError("TOOL_ERROR", f"{skill.program}: silence --list returned no measurement")
         silences = [(_secs(a), _secs(b)) for a, b in (sdoc.get("silences") or []) if float(b) > float(a)]
         measured = {"threshold_db": sil_cfg["threshold_db"], "min_seconds": sil_cfg["min_seconds"], "silences": len(silences),
                     "engine": f"ffmpeg-skill@{skill.version}"}
-    cuts, dropped = place_cuts(spans, rate, total, margins, silences)
-    if not cuts:
-        raise EditError("INVALID_INPUT", "no span keeps a whole frame to cut once placed", {"reason": "nothing_to_cut", "dropped": dropped})
-    tl = Timeline(cuts, rate, total)
-    if tl.record_frames <= 0:
-        raise EditError("INVALID_INPUT", "the cuts remove the whole source; nothing would be kept", {"reason": "nothing_kept"})
-    rs = rate_str(rate)
-
-    def fr(n: int) -> Dict[str, Any]:
-        return {"frame": n, "seconds": _sec(Fraction(n) / rate)}
-
-    cut_rows = []
-    for i, c in enumerate(cuts, 1):
-        n = c["out_frame"] - c["in_frame"]
-        texts = [sp.text for sp in c["spans"] if sp.text]
-        speakers: List[str] = []
-        for sp in c["spans"]:
-            speakers += [x for x in sp.speakers if x not in speakers]
-        cut_rows.append({"id": f"c{i}", "span_ids": c["span_ids"], "source_in": fr(c["in_frame"]), "source_out": fr(c["out_frame"]),
-                         "frames": n, "seconds": _sec(Fraction(n) / rate), "text": " ".join(texts), "speaker_ids": speakers,
-                         "segment_ids": [s for sp in c["spans"] for s in sp.segments], "edges": c["edges"]})
-    events = [{"event": i, "source_in": fr(a), "source_out": fr(b), "record_in": fr(rec), "record_out": fr(rec + (b - a))}
-              for i, (a, b, rec) in enumerate(tl.kept, 1)]
-    removed_frames = sum(c["frames"] for c in cut_rows)
     stem = os.path.splitext(os.path.basename(src))[0]
     outs = doc.get("outputs") or {}
     _keys(outs, "outputs", ("edl", "transcript", "subtitles", "video"))
     pending: List[Tuple[str, str]] = []   # (path, text): written only once every input is read and every output path is allowed
-    # retimed files
     transcript_out = None
     tcounts = None
+    tpath = None
+    tracks: List[Dict[str, str]] = []
+    job: Dict[str, Any] = {"subtitles": tracks}
     if doc.get("transcript") is not None:
         tpath = policy.resolve_input(doc["transcript"], "transcript", (".json",))
         inputs.append({"role": "transcript", "file": os.path.basename(tpath), "path": tpath, "sha256": sha256_file(tpath)})
-        retimed, tcounts = retime_transcript(_read_json(tpath, "transcript"), tl)
-        tstem = os.path.splitext(os.path.basename(tpath))[0]
-        transcript_out = policy.resolve_output(outs.get("transcript") or f"ripple/{tstem}.rippled.json", "outputs.transcript",
-                                               [i["path"] for i in inputs], overwrite=overwrite, extensions=(".json",))
-        pending.append((transcript_out, json.dumps(retimed, ensure_ascii=False, indent=2) + "\n"))
+        job["transcript"] = _read_json(tpath, "transcript")
     subs = doc.get("subtitles") or []
     if not isinstance(subs, list) or len(subs) > MAX_SUBTITLES or not all(isinstance(x, str) for x in subs):
         raise EditError("INVALID_REQUEST", f"subtitles: a list of at most {MAX_SUBTITLES} .srt / .vtt paths")
@@ -537,6 +513,7 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
     if sub_outs is not None and (not isinstance(sub_outs, list) or len(sub_outs) != len(subs)):
         raise EditError("INVALID_REQUEST", "outputs.subtitles: one path per subtitles entry")
     sub_rows = []
+    subtitle_paths = []
     for k, sp_ in enumerate(subs):
         spath = policy.resolve_input(sp_, f"subtitles[{k}]", SUBTITLE_EXTENSIONS)
         inputs.append({"role": "subtitles", "file": os.path.basename(spath), "path": spath, "sha256": sha256_file(spath)})
@@ -548,12 +525,68 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
                 text = fh.read()
         except UnicodeDecodeError as exc:
             raise EditError("INVALID_INPUT", f"subtitles[{k}]: not UTF-8: {exc}", {"reason": "subtitle_unreadable"}) from exc
-        new, counts = retime_subtitles(text, ext, tl)
+        subtitle_paths.append(spath)
+        tracks.append({"format": ext[1:], "text": text})
+    result = None
+    tl = None
+    if native:
+        from .native_ripple import plan
+        job.update(spans=sel["spans"] if selection_meta else doc["spans"],
+                   margins={k: str(v) for k, v in margins.items()}, silences=[[str(a), str(b)] for a, b in silences])
+        result = plan(skill, policy.workspace, src, job)
+        rs = rate_str(rate)
+        if parse_rate(result["rate"]) != rate or result["source"]["frames"] != total:
+            raise EditError("INVALID_INPUT", "ripple: rate or duration differs from the measured source")
+        cut_rows, dropped, events = result["cuts"], result["dropped"], result["events"]
+        record_frames = result["record"]["frames"]
+    else:
+        cuts, dropped = place_cuts(spans, rate, total, margins, silences)
+        if not cuts:
+            raise EditError("INVALID_INPUT", "no span keeps a whole frame to cut once placed", {"reason": "nothing_to_cut", "dropped": dropped})
+        tl = Timeline(cuts, rate, total)
+        if tl.record_frames <= 0:
+            raise EditError("INVALID_INPUT", "the cuts remove the whole source; nothing would be kept", {"reason": "nothing_kept"})
+        rs = rate_str(rate)
+
+        def fr(n: int) -> Dict[str, Any]:
+            return {"frame": n, "seconds": _sec(Fraction(n) / rate)}
+
+        cut_rows = []
+        for i, c in enumerate(cuts, 1):
+            n = c["out_frame"] - c["in_frame"]
+            texts = [sp.text for sp in c["spans"] if sp.text]
+            speakers: List[str] = []
+            for sp in c["spans"]:
+                speakers += [x for x in sp.speakers if x not in speakers]
+            cut_rows.append({"id": f"c{i}", "span_ids": c["span_ids"], "source_in": fr(c["in_frame"]), "source_out": fr(c["out_frame"]),
+                             "frames": n, "seconds": _sec(Fraction(n) / rate), "text": " ".join(texts), "speaker_ids": speakers,
+                             "segment_ids": [s for sp in c["spans"] for s in sp.segments], "edges": c["edges"]})
+        events = [{"event": i, "source_in": fr(a), "source_out": fr(b), "record_in": fr(rec), "record_out": fr(rec + (b - a))}
+                  for i, (a, b, rec) in enumerate(tl.kept, 1)]
+        record_frames = tl.record_frames
+    if tpath is not None:
+        if result is not None:
+            retimed, tcounts = result["transcript"]["document"], result["transcript"]["counts"]
+        else:
+            assert tl is not None
+            retimed, tcounts = retime_transcript(job["transcript"], tl)
+        tstem = os.path.splitext(os.path.basename(tpath))[0]
+        transcript_out = policy.resolve_output(outs.get("transcript") or f"ripple/{tstem}.rippled.json", "outputs.transcript",
+                                               [i["path"] for i in inputs], overwrite=overwrite, extensions=(".json",))
+        pending.append((transcript_out, json.dumps(retimed, ensure_ascii=False, indent=2) + "\n"))
+    for k, spath in enumerate(subtitle_paths):
+        ext = "." + tracks[k]["format"]
+        if result is not None:
+            new, counts = result["subtitles"][k]["text"], result["subtitles"][k]["counts"]
+        else:
+            assert tl is not None
+            new, counts = retime_subtitles(tracks[k]["text"], ext, tl)
         sstem = os.path.splitext(os.path.basename(spath))[0]
         target = (sub_outs[k] if sub_outs is not None else f"ripple/{sstem}.rippled{ext}")
         opath = policy.resolve_output(target, f"outputs.subtitles[{k}]", [i["path"] for i in inputs], overwrite=overwrite, extensions=(ext,))
         pending.append((opath, new))
         sub_rows.append({"input": os.path.basename(spath), "path": opath, **counts})
+    removed_frames = sum(c["frames"] for c in cut_rows)
     video_out = outs.get("video") or f"ripple/{stem}.rippled{os.path.splitext(src)[1].lower() if os.path.splitext(src)[1].lower() in ('.mp4', '.mov', '.mkv') else '.mp4'}"
     edit_request = {"schema": "video-editing/request@1",
                     "project": {"id": f"ripple-{stem}"[:64],
@@ -571,7 +604,7 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
            "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "inputs": pub_inputs, "rule": RULE_VERSION,
            "rate": rs, "source": {"file": os.path.basename(src), "frames": total, "seconds": _sec(Fraction(total) / rate)},
            "events": events, "removed": [{k: c[k] for k in ("id", "span_ids", "source_in", "source_out", "frames", "seconds")} for c in cut_rows],
-           "record": {"frames": tl.record_frames, "seconds": _sec(Fraction(tl.record_frames) / rate)}}
+           "record": {"frames": record_frames, "seconds": _sec(Fraction(record_frames) / rate)}}
     pending.append((edl_path, json.dumps(edl, ensure_ascii=False, indent=2) + "\n"))
     if len({os.path.normcase(p_) for p_, _ in pending}) != len(pending):
         raise EditError("PATH_NOT_ALLOWED", "outputs: two outputs have the same path", {"reason": "duplicate_output"})
@@ -585,7 +618,7 @@ def ripple(doc: Any, policy: Any, skill: Any = None, overwrite: bool = False) ->
             "source": {"file": os.path.basename(src), "frames": total, "seconds": _sec(Fraction(total) / rate)},
             "selection": selection_meta, "cuts": cut_rows, "dropped": dropped,
             "removed": {"frames": removed_frames, "seconds": _sec(Fraction(removed_frames) / rate)},
-            "record": {"frames": tl.record_frames, "seconds": _sec(Fraction(tl.record_frames) / rate)},
+            "record": {"frames": record_frames, "seconds": _sec(Fraction(record_frames) / rate)},
             "events": events, "edl": edl_path, "transcript": ({"path": transcript_out, **(tcounts or {})} if transcript_out else None),
             "subtitles": sub_rows, "edit_request": edit_request, "inputs": pub_inputs, "warnings": warnings,
             "next": "show the cuts (text, speakers, seconds) and get a yes; then `video-editing run` with edit_request cuts the media"}
